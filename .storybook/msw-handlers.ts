@@ -7,5 +7,7 @@ export const mswHandlers = {
   email: [
     // LynkDataProvider.sendContract posts here after moving the case to "Contract Sent".
     http.post("/api/send-contract", () => HttpResponse.json({ ok: true })),
+    // The ticket panel's "Send reminder" (useInviteReminder) re-sends the invitation here.
+    http.post("/api/send-invite", () => HttpResponse.json({ ok: true })),
   ],
 };
