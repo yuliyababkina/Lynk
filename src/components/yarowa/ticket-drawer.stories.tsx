@@ -212,6 +212,12 @@ export const ComplianceBlocked: Story = {
   args: { type: "Compliance", state: "blocked" },
 };
 
+/** No ticket is raised on a valid document; one that still points at one was settled after it went up. */
+export const ComplianceValid: Story = {
+  name: "Compliance · Valid (already settled)",
+  args: { type: "Compliance", state: "valid" },
+};
+
 export const ComplianceResolved: Story = {
   name: "Compliance · Resolved (60-day warning)",
   args: { type: "Compliance", state: "warning-60", ticketStatus: "Resolved" },
@@ -223,6 +229,12 @@ export const ComplianceResolved: Story = {
 export const DataGovernanceAwaitingReview: Story = {
   name: "Data Governance · Awaiting Review",
   args: { type: "Data Governance", state: "Awaiting Review" },
+};
+
+/** Not a banking change: no fraud warning, a plain "Awaiting first review". */
+export const DataGovernanceAwaitingReviewStandard: Story = {
+  name: "Data Governance · Awaiting Review (standard risk)",
+  args: { type: "Data Governance", state: "Awaiting Review — standard risk" },
 };
 
 export const DataGovernanceEndorsedByOther: Story = {
@@ -306,6 +318,12 @@ export const OnboardingRejected: Story = {
   args: { type: "Onboarding", state: "Rejected" },
 };
 
+/** The invitation was revoked: no live link, nothing to act on here. */
+export const OnboardingDraft: Story = {
+  name: "Onboarding · Draft (invitation revoked)",
+  args: { type: "Onboarding", state: "Draft" },
+};
+
 export const OnboardingResolved: Story = {
   name: "Onboarding · Resolved (In Review, missing documents)",
   args: { type: "Onboarding", state: "In Review — missing or rejected documents", ticketStatus: "Resolved" },
@@ -324,6 +342,12 @@ export const ContractsExpiringSoon: Story = {
   args: { type: "Contracts", state: "Expiring Soon" },
 };
 
+/** The status lags the deadline: still Expiring Soon, but the decision date has passed. */
+export const ContractsExpiringSoonOverdue: Story = {
+  name: "Contracts · Expiring Soon (decision overdue)",
+  args: { type: "Contracts", state: "Expiring Soon — decision overdue" },
+};
+
 export const ContractsRenewalInProgress: Story = {
   name: "Contracts · Renewal in Progress",
   args: { type: "Contracts", state: "Renewal in Progress" },
@@ -332,6 +356,11 @@ export const ContractsRenewalInProgress: Story = {
 export const ContractsOptedOut: Story = {
   name: "Contracts · Opted Out",
   args: { type: "Contracts", state: "Opted Out" },
+};
+
+export const ContractsActive: Story = {
+  name: "Contracts · Active",
+  args: { type: "Contracts", state: "Active" },
 };
 
 export const ContractsResolved: Story = {

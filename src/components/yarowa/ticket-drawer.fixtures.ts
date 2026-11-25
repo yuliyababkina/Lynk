@@ -49,8 +49,14 @@ export type FixtureType = (typeof FIXTURE_TYPES)[number];
 
 /** Every state per type, in the order the stories list them. */
 export const FIXTURE_STATES = {
-  Compliance: ["warning-60", "warning-30", "pending-review", "rejected-resubmit", "blocked"],
-  "Data Governance": ["Awaiting Review", "Endorsed — Awaiting 2nd Approval", "Approved", "Rejected"],
+  Compliance: ["warning-60", "warning-30", "pending-review", "rejected-resubmit", "blocked", "valid"],
+  "Data Governance": [
+    "Awaiting Review",
+    "Awaiting Review — standard risk",
+    "Endorsed — Awaiting 2nd Approval",
+    "Approved",
+    "Rejected",
+  ],
   Onboarding: [
     "Pending",
     "Opened",
@@ -61,8 +67,16 @@ export const FIXTURE_STATES = {
     "Contract Sent (Pending Signature)",
     "Accepted",
     "Rejected",
+    "Draft",
   ],
-  Contracts: ["Renewal Urgent", "Expiring Soon", "Renewal in Progress", "Opted Out"],
+  Contracts: [
+    "Renewal Urgent",
+    "Expiring Soon",
+    "Expiring Soon — decision overdue",
+    "Renewal in Progress",
+    "Opted Out",
+    "Active",
+  ],
   "No record": ["Linked record not found", "Profile task"],
 } as const satisfies Record<FixtureType, readonly string[]>;
 
@@ -207,6 +221,21 @@ function complianceFixture(state: DocStatus): TicketFixture {
       ticket.primaryAction = "Escalate";
       ticket.ageLabel = "12 days ago";
       break;
+    case "valid":
+      // No ticket is raised on a valid document; this is one that was settled
+      // after its ticket went up (seen in live data).
+      ticket.title = "ISO 9001 Certificate — expiring in 30 days";
+      doc = {
+        ...base,
+        documentName: "ISO 9001 Certificate",
+        documentCategory: "Certification",
+        issuingInstitution: "TÜV SÜD",
+        documentType: "Standard / ISO Certificate",
+        expiryDate: day(395),
+        daysUntilExpiry: 395,
+        history: [...base.history, { date: day(-2), event: "Renewal accepted", actor: "Sabine Müller", type: "verified" }],
+      };
+      break;
     case "blocked":
       doc = {
         ...base,
@@ -232,11 +261,40 @@ function complianceFixture(state: DocStatus): TicketFixture {
 const WOLFF = supplier("s-wolff", "Wolff Gerüstbau GmbH", "supplier", { trade: "Scaffolding" });
 
 function dataChangeFixture(
-  status: DataGovernanceRequest["status"],
+  state: (typeof FIXTURE_STATES)["Data Governance"][number],
   endorsedByMe: boolean,
   currentUserId: string
 ): TicketFixture {
+  const standard = state === "Awaiting Review — standard risk";
+  const status: DataGovernanceRequest["status"] = standard ? "Awaiting Review" : state;
   const endorsed = status !== "Awaiting Review";
+  if (standard) {
+    const request: DataGovernanceRequest = {
+      id: "dgr-standard",
+      supplierName: WOLFF.name,
+      category: "Company Data",
+      risk: "Standard",
+      requestedBy: "Peter Wolff",
+      requestedAt: day(-2),
+      reason: "We moved our head office to a new address in Nuremberg.",
+      fields: [{ label: "Address", before: "Hafenstraße 4, 90429 Nürnberg", after: "Südring 18, 90461 Nürnberg" }],
+      status,
+      approvalStep: 1,
+    };
+    const ticket: Ticket = {
+      id: "t-dgr-standard",
+      title: "Address change request — awaiting first-eye endorsement",
+      criticality: "medium",
+      entityName: WOLFF.name,
+      entityType: "Supplier",
+      ageLabel: "2 days ago",
+      primaryAction: "Approve",
+      source: "data-governance",
+      category: "Data governance",
+      targetId: request.id,
+    };
+    return { ...EMPTY, ticket, dataGovernanceRequests: [request], suppliers: [WOLFF] };
+  }
   const request: DataGovernanceRequest = {
     id: `dgr-${status}`,
     supplierName: WOLFF.name,
@@ -315,14 +373,16 @@ type OnboardingFixtureState = Extract<FixtureState, (typeof FIXTURE_STATES)["Onb
 
 function onboardingFixture(state: OnboardingFixtureState): TicketFixture {
   const status: OnboardingStatus = state.startsWith("In Review") ? "In Review" : (state as OnboardingStatus);
-  const invite = status === "Pending" || status === "Opened" || status === "Stale";
-  const silence = { Pending: 4, Opened: 9, Stale: 31 }[status as "Pending" | "Opened" | "Stale"] ?? 0;
+  // Draft (invitation revoked) has no application either.
+  const invite = status === "Pending" || status === "Opened" || status === "Stale" || status === "Draft";
+  const silence = { Pending: 4, Opened: 9, Stale: 31, Draft: 12 }[status as "Pending" | "Opened" | "Stale" | "Draft"] ?? 0;
   const caseItem: OnboardingCase = {
     id: `onb-${BAUER.id}`,
     companyName: BAUER.name,
     contactName: "Klaus Bauer",
     email: "klaus@bauer-sanitaer.de",
-    inviteToken: "story-invite-token",
+    // A revoked invitation has no live magic link.
+    inviteToken: status === "Draft" ? undefined : "story-invite-token",
     status,
     criticality: status === "Stale" ? "high" : "medium",
     daysNoResponse: silence,
@@ -346,6 +406,7 @@ function onboardingFixture(state: OnboardingFixtureState): TicketFixture {
     "Contract Sent (Pending Signature)": "Contract sent — awaiting signature",
     Accepted: "Application accepted",
     Rejected: "Application rejected",
+    Draft: "Invitation sent — 12 days without response",
   };
   const ticket: Ticket = {
     id: `t-onb-${state}`,
@@ -374,17 +435,25 @@ function onboardingFixture(state: OnboardingFixtureState): TicketFixture {
 
 const THIEL = supplier("s-thiel", "Thiel Metallbau GmbH", "supplier", { trade: "Metalwork" });
 
-function contractFixture(status: Contract["status"]): TicketFixture {
+function contractFixture(state: (typeof FIXTURE_STATES)["Contracts"][number]): TicketFixture {
+  const status: Contract["status"] = state === "Expiring Soon — decision overdue" ? "Expiring Soon" : state;
   // timeLeftLabel is the stored clock; endDate / renewalBy sit on the same scale.
   const shape = {
     "Renewal Urgent": { left: 8, gap: 30, title: "Framework Contract FWK-2025-0099 — 8 days to expiry", crit: "critical" },
     "Expiring Soon": { left: 74, gap: 30, title: "Framework Contract FWK-2025-0099 — 74 days to expiry", crit: "high" },
+    // The status lags the deadline: still "Expiring Soon" after the decision date passed.
+    "Expiring Soon — decision overdue": {
+      left: 20,
+      gap: 30,
+      title: "Framework Contract FWK-2025-0099 — 20 days to expiry",
+      crit: "high",
+    },
     "Renewal in Progress": { left: 40, gap: 30, title: "Framework Contract FWK-2025-0099 — renewal in progress", crit: "low" },
     "Opted Out": { left: 20, gap: 30, title: "Framework Contract FWK-2025-0099 — 20 days to expiry", crit: "low" },
     Active: { left: 196, gap: 90, title: "Framework Contract FWK-2025-0099 — 196 days to expiry", crit: "low" },
-  }[status];
+  }[state];
   const contract: Contract = {
-    id: `c-${status}`,
+    id: `c-${state}`,
     supplierName: THIEL.name,
     ref: "FWK-2025-0099",
     type: "Framework",
@@ -397,7 +466,7 @@ function contractFixture(status: Contract["status"]): TicketFixture {
     renewalSentAt: status === "Renewal in Progress" ? day(-5) : undefined,
   };
   const ticket: Ticket = {
-    id: `t-contract-${status}`,
+    id: `t-contract-${state}`,
     title: shape.title,
     criticality: shape.crit as Ticket["criticality"],
     entityName: THIEL.name,
@@ -468,13 +537,13 @@ export function buildFixture({ type, state, endorsedByMe = false, recordMissing 
       fixture = complianceFixture(s as DocStatus);
       break;
     case "Data Governance":
-      fixture = dataChangeFixture(s as DataGovernanceRequest["status"], endorsedByMe, currentUserId);
+      fixture = dataChangeFixture(s as (typeof FIXTURE_STATES)["Data Governance"][number], endorsedByMe, currentUserId);
       break;
     case "Onboarding":
       fixture = onboardingFixture(s as OnboardingFixtureState);
       break;
     case "Contracts":
-      fixture = contractFixture(s as Contract["status"]);
+      fixture = contractFixture(s as (typeof FIXTURE_STATES)["Contracts"][number]);
       break;
     default:
       fixture = noRecordFixture(s as "Linked record not found" | "Profile task");
