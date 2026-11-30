@@ -14,6 +14,15 @@ import type { TVars } from "./i18n";
 
 type Translate = (source: string, vars?: TVars) => string;
 
+/** A contract subject: "Framework Contract FWK-2025-0099" — the type translates, the ref stays. */
+const CONTRACT_SUBJECT = /^(Framework Contract|Master Supply Agreement|Service Agreement) ([A-Z]{2,4}-\d{4}-\d{4})$/;
+
+/** The subject a title opens with: a document name, or a contract type plus its ref. */
+function translateSubject(subject: string, t: Translate): string {
+  const contract = subject.match(CONTRACT_SUBJECT);
+  return contract ? `${t(contract[1])} ${contract[2]}` : t(subject);
+}
+
 interface TitlePattern {
   /** Matches the English title; group 1 is the subject where present. */
   re: RegExp;
@@ -27,32 +36,37 @@ const TITLE_PATTERNS: TitlePattern[] = [
   {
     re: /^(.+) — rejected, resubmission pending$/,
     key: "{subject} — rejected, resubmission pending",
-    vars: (m, t) => ({ subject: t(m[1]) }),
+    vars: (m, t) => ({ subject: translateSubject(m[1], t) }),
   },
   {
     re: /^(.+) — (\d+) days to expiry$/,
     key: "{subject} — {days} days to expiry",
-    vars: (m, t) => ({ subject: t(m[1]), days: m[2] }),
+    vars: (m, t) => ({ subject: translateSubject(m[1], t), days: m[2] }),
   },
   {
     re: /^(.+) — expired (\d+) days ago$/,
     key: "{subject} — expired {days} days ago",
-    vars: (m, t) => ({ subject: t(m[1]), days: m[2] }),
+    vars: (m, t) => ({ subject: translateSubject(m[1], t), days: m[2] }),
   },
   {
     re: /^(.+) — expiring in (\d+) days$/,
     key: "{subject} — expiring in {days} days",
-    vars: (m, t) => ({ subject: t(m[1]), days: m[2] }),
+    vars: (m, t) => ({ subject: translateSubject(m[1], t), days: m[2] }),
   },
   {
     re: /^(.+) — renewal awaiting review$/,
     key: "{subject} — renewal awaiting review",
-    vars: (m, t) => ({ subject: t(m[1]) }),
+    vars: (m, t) => ({ subject: translateSubject(m[1], t) }),
+  },
+  {
+    re: /^(.+) — 30-day auto-notification sent$/,
+    key: "{subject} — 30-day auto-notification sent",
+    vars: (m, t) => ({ subject: translateSubject(m[1], t) }),
   },
   {
     re: /^(.+) — renewal in progress$/,
     key: "{subject} — renewal in progress",
-    vars: (m, t) => ({ subject: t(m[1]) }),
+    vars: (m, t) => ({ subject: translateSubject(m[1], t) }),
   },
   {
     re: /^Invitation stale — (\d+) days without response$/,

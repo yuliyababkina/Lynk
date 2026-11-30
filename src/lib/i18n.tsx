@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { I18nContext } from "@/lib/i18n-context";
 
 /*
@@ -128,6 +128,7 @@ const DE: Record<string, string> = {
   "{subject} — expired {days} days ago": "{subject} — vor {days} Tagen abgelaufen",
   "{subject} — expiring in {days} days": "{subject} — läuft in {days} Tagen ab",
   "{subject} — renewal awaiting review": "{subject} — Verlängerung wartet auf Prüfung",
+  "{subject} — 30-day auto-notification sent": "{subject} — 30-Tage-Benachrichtigung gesendet",
   "{subject} — renewal in progress": "{subject} — Verlängerung in Bearbeitung",
   "Invitation stale — {days} days without response": "Einladung veraltet — {days} Tage ohne Antwort",
   "Invitation sent — 1 day without response": "Einladung gesendet — 1 Tag ohne Antwort",
@@ -498,6 +499,7 @@ const DE: Record<string, string> = {
   "Bank Confirmation Letter": "Bankbestätigungsschreiben",
   "Trade Licence": "Gewerbeschein",
   "ISO 9001 Certificate": "ISO-9001-Zertifikat",
+  "ISO 45001 Certificate": "ISO-45001-Zertifikat",
   "Cyber Liability Insurance": "Cyber-Haftpflichtversicherung",
   "Environmental Permit": "Umweltgenehmigung",
   "Conflict Minerals Declaration": "Konfliktmineralien-Erklärung",
@@ -560,6 +562,7 @@ const DE: Record<string, string> = {
   // Activity items (prototype fixtures — a real build sends these translated)
   "Complete company profile": "Firmenprofil vervollständigen",
   "Framework Contract": "Rahmenvertrag",
+  "Master Supply Agreement": "Rahmenliefervertrag",
   "IBAN change request": "IBAN-Änderungsantrag",
   "Profile completeness 61%": "Profilvollständigkeit 61 %",
   "expired 8 days ago": "vor 8 Tagen abgelaufen",
@@ -1507,6 +1510,12 @@ function readStoredLang(): Lang {
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(readStoredLang);
+
+  // Screen readers, hyphenation and the browser's translate prompt read the
+  // page language from <html lang>, so it follows the switcher.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
 
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
