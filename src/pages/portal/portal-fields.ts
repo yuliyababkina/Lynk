@@ -1,4 +1,5 @@
-import type { CompanyDetails, PortalFieldKey } from "./portal-data";
+import type { PortalFieldKey } from "./portal-data";
+import type { CompanyDetails } from "@/lib/company-details";
 
 /*
  * One description per editable profile field: where it lives in the company

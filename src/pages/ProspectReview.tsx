@@ -37,6 +37,7 @@ import { DOC_STATUS_META, docStatusMeta, type DocBadgeVariant } from "@/lib/docu
 import { parseDocumentInfo, type ParsedDocumentInfo } from "@/lib/pdf-metadata";
 import { FromFileHint } from "@/components/yarowa/document-browser";
 import { relationshipId } from "@/lib/db";
+import { reviewedCompany } from "@/lib/company-details";
 import { PRINCIPAL_ID } from "@/data";
 import { useLynkData } from "../lib/lynk-data-context";
 import { useI18n } from "@/lib/i18n-context";
@@ -153,7 +154,10 @@ export function ProspectReview({
   const [selectedKey, setSelectedKey] = useState<string | null>(rows[0]?.key ?? null);
   const decided = caseItem.status === "Accepted" || caseItem.status === "Rejected";
 
-  const { unreadFor } = useLynkData();
+  const { unreadFor, hqAssociateFor } = useLynkData();
+  // What the prospect submitted lives on its head office; old columns as fallback.
+  const reviewed = reviewedCompany(supplier, hqAssociateFor(supplier.id));
+  const companyContact = reviewed.contact ?? contact;
   const conversation = relationshipId(PRINCIPAL_ID, supplier.id);
   const unread = unreadFor(conversation, "principal");
 
@@ -228,16 +232,16 @@ export function ProspectReview({
         <div className="max-w-2xl mx-auto">
           <StepShell title={t("Company information")} subtitle={t("Details the supplier submitted for their profile.")}>
             <dl className="space-y-3">
-              <Row icon={<Building2 className="w-4 h-4" />} label={t("Legal name")} value={supplier.name} />
-              <Row label={t("VAT ID")} value={supplier.vatId || "—"} />
+              <Row icon={<Building2 className="w-4 h-4" />} label={t("Legal name")} value={reviewed.legalName} />
+              <Row label={t("VAT ID")} value={reviewed.vatId || "—"} />
               <Row label={t("Trade")} value={supplier.trade || "—"} />
               <Row label={t("Region")} value={supplier.region || "—"} />
-              <Row icon={<MapPin className="w-4 h-4" />} label={t("Address")} value={supplier.address || "—"} />
-              {contact && (
+              <Row icon={<MapPin className="w-4 h-4" />} label={t("Address")} value={reviewed.address || "—"} />
+              {companyContact && (
                 <>
-                  <Row icon={<Mail className="w-4 h-4" />} label={t("Contact")} value={contact.name} />
-                  {contact.email && <Row label={t("Email")} value={contact.email} />}
-                  {contact.phone && <Row icon={<Phone className="w-4 h-4" />} label={t("Phone")} value={contact.phone} />}
+                  <Row icon={<Mail className="w-4 h-4" />} label={t("Contact")} value={companyContact.name} />
+                  {companyContact.email && <Row label={t("Email")} value={companyContact.email} />}
+                  {companyContact.phone && <Row icon={<Phone className="w-4 h-4" />} label={t("Phone")} value={companyContact.phone} />}
                 </>
               )}
             </dl>

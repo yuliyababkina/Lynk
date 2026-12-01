@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "./supabase";
 import { toWoSystem } from "./wo-systems";
+import { relationshipId } from "./relationship";
 import * as staticData from "../data";
 import type {
   Supplier,
@@ -18,9 +19,25 @@ import type {
   ChatRead,
   ChatSide,
   User,
+  SupplierAssociate,
+  AssociateContact,
+  BankAccount,
+  PortalSupplierRelation,
+  ActivityEntry,
+  ActivityTone,
+  Contact,
 } from "../types";
 
 export interface LynkDataset {
+  /** Head offices and branches of every supplier (`supplier_associates`). */
+  associates: SupplierAssociate[];
+  /**
+   * Principal × supplier relations, supplier-visible columns only. Loaded once
+   * for every role, so no principal-internal field may ever be selected here.
+   */
+  relations: PortalSupplierRelation[];
+  /** `activity_log` rows that belong to one supplier's history, newest first. */
+  supplierActivity: ActivityEntry[];
   suppliers: Supplier[];
   tickets: Ticket[];
   docs: SupplierDoc[];
@@ -46,6 +63,9 @@ function getStaticDataset(): LynkDataset {
     chatMessages: staticData.CHAT_MESSAGES,
     chatReads: [],
     users: staticData.USERS,
+    associates: staticData.SUPPLIER_ASSOCIATES,
+    relations: staticData.SUPPLIER_RELATIONS,
+    supplierActivity: staticData.supplierActivitySeed(),
   };
 }
 
@@ -60,7 +80,8 @@ function mapSupplier(row: any): Supplier {
     name: row.name,
     stage: row.stage,
     woSystem: toWoSystem(row.wo_system),
-    relationshipId: row.relationship_id ?? row.id,
+    // The Urban Habitat relation — the tenant this app runs for.
+    relationshipId: relationshipId(staticData.PRINCIPAL_ID, row.id),
     trade: row.trade,
     region: row.region,
     compliance: row.compliance,
@@ -249,6 +270,167 @@ function mapCatalogue(
 }
 
 /* ---------------------------------------------------------------------- */
+/* Associates, relations, activity (LYNK-122)                              */
+/* Typed rows instead of `any`: these tables are new, so their mappers can */
+/* say exactly which columns they read.                                    */
+/* ---------------------------------------------------------------------- */
+
+interface AssociateContactJson {
+  name?: string | null;
+  function?: string | null;
+  area?: string | null;
+  phone?: string | null;
+  extension?: string | null;
+  mobile?: string | null;
+  email?: string | null;
+  primary?: boolean | null;
+}
+
+interface BankAccountJson {
+  purpose?: string | null;
+  holder?: string | null;
+  iban?: string | null;
+  bic?: string | null;
+  bank_name?: string | null;
+  valid_from?: string | null;
+  valid_until?: string | null;
+  approval_status?: string | null;
+}
+
+export interface SupplierAssociateRow {
+  id: string;
+  supplier_id: string;
+  is_hq: boolean;
+  branch_name: string | null;
+  legal_name: string | null;
+  legal_form: string | null;
+  industry: string | null;
+  vat_id: string | null;
+  tax_number: string | null;
+  register_no: string | null;
+  register_court: string | null;
+  website: string | null;
+  street: string | null;
+  postcode: string | null;
+  city: string | null;
+  country: string | null;
+  phone: string | null;
+  email: string | null;
+  correspondence_language: string | null;
+  onboarding_status: string | null;
+  contacts: AssociateContactJson[] | null;
+  bank_accounts: BankAccountJson[] | null;
+}
+
+/**
+ * The only `supplier_relations` columns this app selects today. Deliberately an
+ * allow-list: status_reason, owner_user_id, internal_note, group_companies and
+ * business_partner_no are principal-internal, and this dataset is loaded for
+ * the supplier portal too. LYNK-114 adds a separate, principal-only query.
+ */
+export const PORTAL_RELATION_COLUMNS =
+  "id, principal_id, supplier_id, stage, status, pending_count, changes_requested_count";
+
+export interface PortalSupplierRelationRow {
+  id: string;
+  principal_id: string;
+  supplier_id: string;
+  stage: PortalSupplierRelation["stage"];
+  status: PortalSupplierRelation["status"];
+  pending_count: number | null;
+  changes_requested_count: number | null;
+}
+
+export interface SupplierActivityRow {
+  id: number | string;
+  supplier_id: string;
+  occurred_at: string;
+  actor: string;
+  action: string;
+  detail: string | null;
+  tone: ActivityTone | null;
+}
+
+const ACTIVITY_COLUMNS = "id, supplier_id, occurred_at, actor, action, detail, tone";
+
+export function mapAssociateContact(c: AssociateContactJson): AssociateContact {
+  return {
+    name: c.name ?? "",
+    function: c.function ?? null,
+    area: c.area ?? null,
+    phone: c.phone ?? null,
+    extension: c.extension ?? null,
+    mobile: c.mobile ?? null,
+    email: c.email ?? null,
+    primary: c.primary ?? false,
+  };
+}
+
+export function mapBankAccount(b: BankAccountJson): BankAccount {
+  return {
+    purpose: b.purpose ?? "",
+    holder: b.holder ?? "",
+    iban: b.iban ?? "",
+    bic: b.bic ?? null,
+    bankName: b.bank_name ?? null,
+    validFrom: b.valid_from ?? null,
+    validUntil: b.valid_until ?? null,
+    approvalStatus: b.approval_status ?? "",
+  };
+}
+
+export function mapAssociate(row: SupplierAssociateRow): SupplierAssociate {
+  return {
+    id: row.id,
+    supplierId: row.supplier_id,
+    isHq: row.is_hq,
+    branchName: row.branch_name,
+    legalName: row.legal_name,
+    legalForm: row.legal_form,
+    industry: row.industry,
+    vatId: row.vat_id,
+    taxNumber: row.tax_number,
+    registerNo: row.register_no,
+    registerCourt: row.register_court,
+    website: row.website,
+    street: row.street,
+    postcode: row.postcode,
+    city: row.city,
+    country: row.country,
+    phone: row.phone,
+    email: row.email,
+    correspondenceLanguage: row.correspondence_language,
+    onboardingStatus: row.onboarding_status,
+    contacts: row.contacts ? row.contacts.map(mapAssociateContact) : null,
+    bankAccounts: row.bank_accounts ? row.bank_accounts.map(mapBankAccount) : null,
+  };
+}
+
+export function mapPortalRelation(row: PortalSupplierRelationRow): PortalSupplierRelation {
+  return {
+    id: row.id,
+    principalId: row.principal_id,
+    supplierId: row.supplier_id,
+    stage: row.stage,
+    status: row.status,
+    pendingCount: row.pending_count ?? 0,
+    changesRequestedCount: row.changes_requested_count ?? 0,
+  };
+}
+
+export function mapSupplierActivity(row: SupplierActivityRow): ActivityEntry {
+  return {
+    id: String(row.id),
+    supplierId: row.supplier_id,
+    occurredAt: row.occurred_at,
+    actor: row.actor,
+    action: row.action,
+    detail: row.detail,
+    tone: row.tone ?? "neutral",
+  };
+}
+
+/* ---------------------------------------------------------------------- */
 /* Fetch                                                                   */
 /* ---------------------------------------------------------------------- */
 
@@ -275,6 +457,9 @@ export async function fetchAllData(): Promise<LynkDataset> {
     chatRes,
     chatReadsRes,
     usersRes,
+    associatesRes,
+    relationsRes,
+    activityRes,
   ] = await Promise.all([
     supabase.from("suppliers").select("*").order("name"),
     supabase.from("tickets").select("*"),
@@ -287,6 +472,13 @@ export async function fetchAllData(): Promise<LynkDataset> {
     supabase.from("chat_messages").select("*").order("created_at"),
     supabase.from("chat_reads").select("*"),
     supabase.from("users").select("*").order("name"),
+    supabase.from("supplier_associates").select("*").order("supplier_id").order("is_hq", { ascending: false }),
+    supabase.from("supplier_relations").select(PORTAL_RELATION_COLUMNS),
+    supabase
+      .from("activity_log")
+      .select(ACTIVITY_COLUMNS)
+      .not("supplier_id", "is", null)
+      .order("occurred_at", { ascending: false }),
   ]);
 
   const firstError = [
@@ -325,6 +517,18 @@ export async function fetchAllData(): Promise<LynkDataset> {
       "[Lynk] users table unavailable or empty, using static staff list:",
       usersRes.error?.message ?? "no rows",
       "— run supabase/migrations/2026-11-19_add_ticket_assignees.sql"
+    );
+  }
+
+  /* Same tolerance for the LYNK-122 tables: until
+     2026-12-01_supplier_associates_and_relations.sql has run, company data,
+     relations and profile activity come from the static mirror in src/data.ts. */
+  const associatesMissing = Boolean(associatesRes.error || relationsRes.error || activityRes.error);
+  if (associatesMissing) {
+    console.warn(
+      "[Lynk] supplier associates / relations unavailable, using static mirror:",
+      (associatesRes.error ?? relationsRes.error ?? activityRes.error)?.message,
+      "— run supabase/migrations/2026-12-01_supplier_associates_and_relations.sql"
     );
   }
 
@@ -369,6 +573,15 @@ export async function fetchAllData(): Promise<LynkDataset> {
       : (chatRes.data ?? []).map(mapChatMessage),
     chatReads: chatTablesMissing ? [] : (chatReadsRes.data ?? []).map(mapChatRead),
     users: usersMissing ? staticData.USERS : (usersRes.data ?? []).map(mapUser),
+    associates: associatesMissing
+      ? staticData.SUPPLIER_ASSOCIATES
+      : ((associatesRes.data ?? []) as SupplierAssociateRow[]).map(mapAssociate),
+    relations: associatesMissing
+      ? staticData.SUPPLIER_RELATIONS
+      : ((relationsRes.data ?? []) as PortalSupplierRelationRow[]).map(mapPortalRelation),
+    supplierActivity: associatesMissing
+      ? staticData.supplierActivitySeed()
+      : ((activityRes.data ?? []) as SupplierActivityRow[]).map(mapSupplierActivity),
   };
 }
 
@@ -542,6 +755,28 @@ async function ensureProspectSupplier(c: OnboardingCase) {
     { onConflict: "id", ignoreDuplicates: true }
   );
   if (error) console.error("[Lynk] ensureProspectSupplier failed:", error.message);
+  // Its head office, so the wizard and the review read and write one record.
+  const { error: hqError } = await supabase.from("supplier_associates").upsert(
+    {
+      id: `${supplierId}-hq`,
+      supplier_id: supplierId,
+      is_hq: true,
+      legal_name: c.companyName,
+      contacts: contacts.map((p) => ({
+        name: p.name,
+        function: p.role,
+        area: null,
+        phone: null,
+        extension: null,
+        mobile: null,
+        email: p.email || null,
+        primary: true,
+      })),
+      bank_accounts: [],
+    },
+    { onConflict: "id", ignoreDuplicates: true }
+  );
+  if (hqError) console.warn("[Lynk] ensureProspectSupplier (head office) failed:", hqError.message);
 }
 
 export async function insertOnboardingCaseDb(c: OnboardingCase) {
@@ -923,48 +1158,75 @@ export async function deleteSupplierDocumentDb(docId: string, filePath?: string)
   }
 }
 
-/** Onboarding: persist the prospect's edited company profile to the suppliers
- * row. Only columns that exist in the schema are written (legalName→name,
- * vatId→vat_id, composed address→address). */
-export async function updateSupplierProfileDb(
-  supplierId: string,
-  patch: { name?: string; vatId?: string; address?: string }
-) {
-  if (!isSupabaseConfigured) return;
-  const row: Record<string, string> = {};
-  if (patch.name !== undefined) row.name = patch.name;
-  if (patch.vatId !== undefined) row.vat_id = patch.vatId;
-  if (patch.address !== undefined) row.address = patch.address;
-  if (Object.keys(row).length === 0) return;
-  const { error } = await supabase.from("suppliers").update(row).eq("id", supplierId);
-  if (error) console.error("[Lynk] updateSupplierProfileDb failed:", error.message);
+/** App shape → `supplier_associates` row (the inverse of mapAssociate). */
+export function associateToRow(a: SupplierAssociate): SupplierAssociateRow {
+  return {
+    id: a.id,
+    supplier_id: a.supplierId,
+    is_hq: a.isHq,
+    branch_name: a.branchName,
+    legal_name: a.legalName,
+    legal_form: a.legalForm,
+    industry: a.industry,
+    vat_id: a.vatId,
+    tax_number: a.taxNumber,
+    register_no: a.registerNo,
+    register_court: a.registerCourt,
+    website: a.website,
+    street: a.street,
+    postcode: a.postcode,
+    city: a.city,
+    country: a.country,
+    phone: a.phone,
+    email: a.email,
+    correspondence_language: a.correspondenceLanguage,
+    onboarding_status: a.onboardingStatus,
+    contacts: a.contacts,
+    bank_accounts: a.bankAccounts
+      ? a.bankAccounts.map((b) => ({
+          purpose: b.purpose,
+          holder: b.holder,
+          iban: b.iban,
+          bic: b.bic,
+          bank_name: b.bankName,
+          valid_from: b.validFrom,
+          valid_until: b.validUntil,
+          approval_status: b.approvalStatus,
+        }))
+      : null,
+  };
 }
 
 /**
- * The key every chat query is scoped by — requirement 1, in one function.
- *
- * Derived rather than stored: there is no supplier_relationships table in this
- * prototype, and a deterministic id makes a conversation idempotent the same way
- * `onb-<supplierId>` makes a submission idempotent. A principal can only ever
- * compute the id of a relationship it is itself part of, so it cannot name — let
- * alone read — another principal's conversation.
- *
- * The prospect→supplier transition is deliberately invisible here: the id is
- * built from the two parties, not from the relationship's status, so a prospect
- * who is accepted keeps the same conversation.
- *
- * Colons, not underscores: both halves are ids that already contain underscores
- * (`principal_urban_habitat`, `supplier_martin_weber`), so an underscore-joined
- * key cannot be taken apart again — which anything server-side needs to do.
+ * Saves a supplier's company profile — portal Company Details and the prospect
+ * wizard both end up here. The head-office associate is the record; the old
+ * `suppliers` columns (name, vat_id, address, iban, contacts) are written too,
+ * because other screens still read them, until they are dropped.
  */
-export const relationshipId = (principalId: string, supplierId: string) =>
-  `rel:${principalId}:${supplierId}`;
+export async function updateSupplierProfileDb(
+  hq: SupplierAssociate,
+  sync: { name: string; vatId?: string; address?: string; iban?: string; contacts: Contact[] }
+) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_associates")
+    .upsert({ ...associateToRow(hq), updated_at: new Date().toISOString() }, { onConflict: "id" });
+  if (error) console.error("[Lynk] updateSupplierProfileDb (associate) failed:", error.message);
 
-/** The two parties back out of a relationship id. */
-export const parseRelationshipId = (relationship: string) => {
-  const [, principalId, supplierId] = relationship.split(":");
-  return { principalId, supplierId };
-};
+  const { error: supError } = await supabase
+    .from("suppliers")
+    .update({
+      name: sync.name,
+      vat_id: sync.vatId ?? null,
+      address: sync.address ?? null,
+      iban: sync.iban ?? null,
+      contacts: sync.contacts,
+    })
+    .eq("id", hq.supplierId);
+  if (supError) console.error("[Lynk] updateSupplierProfileDb (suppliers) failed:", supError.message);
+}
+
+export { relationshipId, parseRelationshipId } from "./relationship";
 
 /** Deterministic onboarding-case id for a prospect, so submitting is idempotent
  * (re-submitting updates the same row instead of creating duplicates). */

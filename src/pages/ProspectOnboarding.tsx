@@ -51,6 +51,7 @@ import { cn } from "@/lib/utils";
 import { TERMS_SECTIONS, TERMS_VERSION, TERMS_EFFECTIVE_DATE } from "@/lib/terms";
 import type { SupplierDoc } from "@/types";
 import { getPortalProfile } from "./portal/portal-data";
+import { resolveCompanyDetails } from "@/lib/company-details";
 import { Heading, Text } from "@/shared/ui/typography";
 
 export interface ProspectOnboardingProps {
@@ -112,6 +113,7 @@ export function ProspectOnboarding({
     acceptTerms,
     companyApprovedIds,
     unreadFor,
+    hqAssociateFor,
   } = useLynkData();
   // Live status per document type — the same values the Procurement Manager sees.
   const statusByName = new Map(
@@ -119,12 +121,14 @@ export function ProspectOnboarding({
   );
   const dbSupplier = suppliers.find((s) => s.id === supplierId);
   const profile = getPortalProfile(supplierId);
+  // The company record every role reads: the head-office associate.
+  const company = resolveCompanyDetails(hqAssociateFor(supplierId), dbSupplier);
   // Greet whoever the invitation was addressed to. Falls back to the demo
   // persona only for the built-in personas, which carry no invitation.
   const invitedName = contactName?.trim() && contactName.trim() !== "—" ? contactName.trim() : "";
   const firstName = invitedName ? invitedName.split(/\s+/)[0] : profile.firstName;
   // The invited supplier's own company, as entered on the invitation.
-  const prospectCompany = dbSupplier?.name ?? supplierName ?? profile.company.legalName;
+  const prospectCompany = dbSupplier?.name ?? supplierName ?? company.legalName;
 
   // PM review outcome (drives the loop-back / approved states from the flow).
   const myCase = onboardingCases.find((c) => c.id === `onb-${supplierId}`);
@@ -167,14 +171,14 @@ export function ProspectOnboarding({
 
   // ── Company form ──────────────────────────────────────────────────────
   const [form, setForm] = useState(() => ({
-    legalName: dbSupplier?.name ?? profile.company.legalName,
-    vatId: dbSupplier?.vatId ?? profile.company.vatId,
-    registrationNo: profile.company.registrationNo,
-    website: profile.company.website,
-    street: profile.company.address.street,
-    city: profile.company.address.city,
-    postcode: profile.company.address.postcode,
-    country: profile.company.address.country,
+    legalName: company.legalName,
+    vatId: company.vatId,
+    registrationNo: company.registrationNo,
+    website: company.website,
+    street: company.address.street,
+    city: company.address.city,
+    postcode: company.address.postcode,
+    country: company.address.country,
   }));
   const setField = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -183,8 +187,14 @@ export function ProspectOnboarding({
   async function submitCompany() {
     setSavingCompany(true);
     try {
-      const address = `${form.street}, ${form.postcode} ${form.city}, ${form.country}`;
-      await updateSupplierProfile(supplierId, { name: form.legalName, vatId: form.vatId, address });
+      await updateSupplierProfile(supplierId, {
+        ...company,
+        legalName: form.legalName,
+        vatId: form.vatId,
+        registrationNo: form.registrationNo,
+        website: form.website,
+        address: { street: form.street, city: form.city, postcode: form.postcode, country: form.country },
+      });
       setStep("documents");
     } finally {
       setSavingCompany(false);

@@ -46,6 +46,41 @@ create table if not exists suppliers (
   created_at timestamptz not null default now()
 );
 
+-- ── Supplier associates (ONE: Account → Associates) ─────────────────────────
+-- `suppliers` is the Account level; the head office (is_hq, exactly one per
+-- supplier) and its branches hold the company data. A null on a branch means
+-- "inherited from the HQ". See supabase/migrations/2026-12-01_supplier_associates_and_relations.sql.
+create table if not exists supplier_associates (
+  id text primary key,
+  supplier_id text not null references suppliers(id) on delete cascade,
+  is_hq boolean not null default false,
+  branch_name text,
+  legal_name text,
+  legal_form text,
+  industry text,
+  vat_id text,
+  tax_number text,
+  register_no text,
+  register_court text,
+  website text,
+  street text,
+  postcode text,
+  city text,
+  country text,
+  phone text,
+  email text,
+  correspondence_language text,
+  onboarding_status text,
+  contacts jsonb,        -- {name, function, area, phone, extension, mobile, email, primary}[]
+  bank_accounts jsonb,   -- {purpose, holder, iban, bic, bank_name, valid_from, valid_until, approval_status}[]
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists supplier_associates_supplier_id_idx on supplier_associates (supplier_id);
+create unique index if not exists supplier_associates_one_hq_idx
+  on supplier_associates (supplier_id) where is_hq;
+
 -- ── Procurement users (who a task can be assigned to) ───────────────────────
 -- Team is an attribute of the person: it groups people in the assignee picker
 -- and backs the "My team" filter. Tasks are never assigned to a team.
@@ -59,6 +94,35 @@ create table if not exists users (
   avatar_url text,                                     -- optional photo; initials otherwise
   created_at timestamptz not null default now()
 );
+
+-- ── Supplier relations (principal × supplier, owned by the principal) ───────
+-- id is relationshipId() in src/lib/db.ts: `rel:<principalId>:<supplierId>`.
+-- status_reason, owner_user_id, internal_note, group_companies and
+-- business_partner_no are principal-internal: supplier portal code never
+-- selects them. pending_count / changes_requested_count are the supplier-
+-- visible counters on the portal's Principals page (demo values).
+create table if not exists supplier_relations (
+  id text primary key,
+  principal_id text not null,
+  supplier_id text not null references suppliers(id) on delete cascade,
+  stage text not null default 'supplier' check (stage in ('prospect','supplier')),
+  status text not null default 'Approved' check (status in ('Approved','Blocked','Inactive')),
+  status_reason text,
+  status_until date,
+  role text check (role in ('Creditor','Debtor','Creditor & debtor')),
+  business_partner_no text,
+  owner_user_id text references users(id) on delete set null,
+  segmentation text,
+  premium boolean not null default false,
+  internal_note text,
+  group_companies jsonb not null default '[]'::jsonb,  -- {name, erp_system, role, creditor_no, debtor_no, status, status_reason, since}[]
+  pending_count integer not null default 0,
+  changes_requested_count integer not null default 0,
+  created_at timestamptz not null default now(),
+  unique (principal_id, supplier_id)
+);
+
+create index if not exists supplier_relations_supplier_id_idx on supplier_relations (supplier_id);
 
 -- ── Task Queue tickets (the triage dashboard) ───────────────────────────────
 create table if not exists tickets (
@@ -194,13 +258,19 @@ create table if not exists activity_log (
   actor text not null default 'Sabine Müller',
   entity_name text,
   action text not null,
-  detail text
+  detail text,
+  -- Set when the entry belongs to one supplier's history (supplier profile).
+  supplier_id text references suppliers(id) on delete set null,
+  tone text check (tone in ('warning','success','danger','neutral'))
 );
+
+create index if not exists activity_log_supplier_id_idx on activity_log (supplier_id, occurred_at desc);
 
 -- ── Principal ↔ Supplier chat ────────────────────────────────────────────────
 -- One flat conversation per principal–supplier relationship. relationship_id is
--- the derived key `rel_<principalId>_<supplierId>` (relationshipId() in
--- src/lib/db.ts), plain text because this prototype has no relationships table.
+-- the derived key `rel:<principalId>:<supplierId>` (relationshipId() in
+-- src/lib/db.ts) — the same value as supplier_relations.id. Plain text, not a
+-- foreign key, so a conversation can start before its relation row exists.
 -- Author company/person/role are denormalised at insert time on purpose: a
 -- message records who said it *then*, so renaming someone later must not
 -- rewrite history. See supabase/migrations/2026-10-08_add_chat.sql for the full
@@ -234,6 +304,8 @@ create table if not exists chat_reads (
 
 -- ── Row Level Security ───────────────────────────────────────────────────────
 alter table suppliers enable row level security;
+alter table supplier_associates enable row level security;
+alter table supplier_relations enable row level security;
 alter table users enable row level security;
 alter table tickets enable row level security;
 alter table supplier_docs enable row level security;
@@ -247,6 +319,8 @@ alter table chat_messages enable row level security;
 alter table chat_reads enable row level security;
 
 create policy "anon full access" on suppliers for all using (true) with check (true);
+create policy "anon full access" on supplier_associates for all using (true) with check (true);
+create policy "anon full access" on supplier_relations for all using (true) with check (true);
 create policy "anon full access" on users for all using (true) with check (true);
 create policy "anon full access" on tickets for all using (true) with check (true);
 create policy "anon full access" on supplier_docs for all using (true) with check (true);
@@ -267,6 +341,11 @@ alter table onboarding_cases add column if not exists email text;
 alter table onboarding_cases add column if not exists invite_token text;
 alter table tickets add column if not exists assignee_id text references users(id) on delete set null;
 alter table users add column if not exists avatar_url text;
+alter table suppliers add column if not exists terms_accepted_at timestamptz;
+alter table suppliers add column if not exists terms_version text;
+alter table suppliers add column if not exists terms_accepted_by text;
+alter table activity_log add column if not exists supplier_id text references suppliers(id) on delete set null;
+alter table activity_log add column if not exists tone text check (tone in ('warning','success','danger','neutral'));
 
 -- ── Storage bucket for attached documents (certificates, insurance, etc.) ───
 -- Public bucket + anon insert, matching the "anon full access" approach above

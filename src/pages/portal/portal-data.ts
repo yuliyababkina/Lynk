@@ -1,7 +1,8 @@
 // Mock content for the Supplier Portal, keyed by supplierId so each persona
 // (Martin Weber / EuroBau, Mehmet Yilmaz / Yilmaz Elektrotechnik) sees their own
-// company, documents, requests and activity. This is prototype data — in a real
-// build it would come from the API scoped to the signed-in supplier.
+// stats, overview items, documents list and requested updates. Prototype data.
+// Company details and principals are NOT here: they come from Supabase
+// (supplier_associates, supplier_relations) — see src/lib/company-details.ts.
 
 import { PRINCIPAL_COMPANY, PRINCIPAL_SHORT } from "@/lib/principal";
 
@@ -119,18 +120,6 @@ export type PortalFieldKey =
   | "contactEmail"
   | "contactPhone";
 
-export interface CompanyDetails {
-  legalName: string;
-  vatId: string;
-  registrationNo: string;
-  website: string;
-  associate: string;
-  address: { street: string; city: string; postcode: string; country: string };
-  payment: { iban: string; bankName: string; bic: string };
-  /** Primary contact — the non-sensitive half of the profile, editable in place. */
-  contact: { name: string; email: string; phone: string };
-}
-
 export interface NavCounts {
   overview?: number;
   "requested-updates"?: number;
@@ -147,7 +136,6 @@ export interface PortalProfile {
   overviewGroups: OverviewGroup[];
   documents: PortalDoc[];
   requestedUpdates: RequestedUpdate[];
-  company: CompanyDetails;
 }
 
 const MARTIN: PortalProfile = {
@@ -339,16 +327,6 @@ const MARTIN: PortalProfile = {
       dueLabel: "Requested by 22 Jul 2026",
     },
   ],
-  company: {
-    legalName: "EuroBau Components GmbH",
-    vatId: "DE 118 204 771",
-    registrationNo: "HRB 118204",
-    website: "www.eurobau-components.de",
-    associate: "Berlin",
-    address: { street: "Industriestraße 42", city: "Berlin", postcode: "10115", country: "Germany" },
-    payment: { iban: "DE89 3704 0044 0532 0130 00", bankName: "Commerzbank AG", bic: "COBADEHHXXX" },
-    contact: { name: "Martin Weber", email: "martin.weber@eurobau-components.de", phone: "" },
-  },
 };
 
 const MEHMET: PortalProfile = {
@@ -454,16 +432,6 @@ const MEHMET: PortalProfile = {
       dueLabel: "Requested by 25 Jul 2026",
     },
   ],
-  company: {
-    legalName: "Yilmaz Elektrotechnik GmbH",
-    vatId: "DE 294 817 532",
-    registrationNo: "HRB 214839",
-    website: "www.yilmaz-elektrotechnik.de",
-    associate: "Cologne",
-    address: { street: "Mülheimer Straße 62", city: "Duisburg", postcode: "47057", country: "Germany" },
-    payment: { iban: "DE89 3704 0044 0532 0130 00", bankName: "Commerzbank AG", bic: "COBADEFFXXX" },
-    contact: { name: "", email: "", phone: "" },
-  },
 };
 
 const PROFILES: Record<string, PortalProfile> = {

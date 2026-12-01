@@ -2,12 +2,18 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import { LynkDataProvider } from "@/lib/LynkDataContext";
 import { getPortalProfile, type ActivityItem, type OverviewGroup } from "@/pages/portal/portal-data";
+import { companyDetailsFromAssociate } from "@/lib/company-details";
+import { SUPPLIER_ASSOCIATES } from "@/data";
 import { PortalActivityDrawer } from "./portal-activity-drawer";
 
 /* Fixtures are the supplier portal's own mock profile (Martin Weber), so each
    story opens the drawer on an item the portal really shows. */
 const SUPPLIER_ID = "supplier_martin_weber";
 const PROFILE = getPortalProfile(SUPPLIER_ID);
+/* Martin's head office from the static mirror of the seed — what the portal reads from Supabase. */
+const COMPANY = companyDetailsFromAssociate(
+  SUPPLIER_ASSOCIATES.find((a) => a.supplierId === SUPPLIER_ID && a.isHq)!
+);
 
 function pick(groupKey: string, itemId: string): { group: OverviewGroup; item: ActivityItem } {
   const group = PROFILE.overviewGroups.find((g) => g.key === groupKey) ?? PROFILE.overviewGroups[0];
@@ -38,7 +44,7 @@ const meta = {
     selection: selectionFor("action-required", "ar-1"),
     supplierId: SUPPLIER_ID,
     supplierName: "Weber Bau GmbH",
-    company: PROFILE.company,
+    company: COMPANY,
     onClose: fn(),
     onCompanyChange: fn(),
     onItemDone: fn(),

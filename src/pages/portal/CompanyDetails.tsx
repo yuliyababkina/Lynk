@@ -8,12 +8,14 @@ import { Label } from "@/components/ui/label";
 import { RequestedUpdatePanel } from "@/components/yarowa/requested-update-panel";
 import { WizardFooter } from "@/components/yarowa/wizard-footer";
 import { useI18n } from "@/lib/i18n-context";
-import { getPortalProfile, type CompanyDetails } from "./portal-data";
+import { useLynkData } from "@/lib/lynk-data-context";
+import { resolveCompanyDetails, type CompanyDetails } from "@/lib/company-details";
+import { getPortalProfile } from "./portal-data";
 import { Heading } from "@/shared/ui/typography";
 
 export interface PortalCompanyDetailsProps {
   supplierId: string;
-  /** Live company record, carrying any edits saved from the Overview panel. */
+  /** The company record (head-office associate). Read from the data context when omitted. */
   company?: CompanyDetails;
 }
 
@@ -83,9 +85,10 @@ function SectionCard({
 
 export function PortalCompanyDetails({ supplierId, company: live }: PortalCompanyDetailsProps) {
   const { t } = useI18n();
-  const profile = getPortalProfile(supplierId);
-  const { requestedUpdates } = profile;
-  const company = live ?? profile.company;
+  const { suppliers, hqAssociateFor } = useLynkData();
+  const { requestedUpdates } = getPortalProfile(supplierId);
+  const company =
+    live ?? resolveCompanyDetails(hqAssociateFor(supplierId), suppliers.find((s) => s.id === supplierId));
   const { address, payment } = company;
   const activeUpdate = requestedUpdates[0];
 

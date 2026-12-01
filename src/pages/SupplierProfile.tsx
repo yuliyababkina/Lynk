@@ -10,6 +10,7 @@ import { docStatusMeta } from "@/lib/document-status";
 import { translateAgeLabel, translateTicketTitle } from "@/lib/ticket-i18n";
 import { relationshipId } from "@/lib/db";
 import { useI18n } from "@/lib/i18n-context";
+import { activityDateLabel } from "@/lib/date-phrases";
 import { PRINCIPAL_ID } from "@/data";
 import type { Ticket, SupplierDoc, ChatContext } from "../types";
 import { Heading, Text } from "@/shared/ui/typography";
@@ -19,19 +20,6 @@ import { Heading, Text } from "@/shared/ui/typography";
 const DocumentViewer = lazy(() =>
   import("@/components/yarowa/document-viewer").then((m) => ({ default: m.DocumentViewer }))
 );
-
-const ACTIVITY: Record<string, { label: string; who: string; date: string; tone: "warning" | "success" | "danger" | "neutral" }[]> = {
-  bauparts: [
-    { label: "IBAN change request submitted by supplier", who: "Laura Heinz", date: "Today, 09:14", tone: "warning" },
-    { label: "Manual compliance reminder sent", who: "Sabine Müller", date: "Yesterday", tone: "neutral" },
-    { label: "30-day auto-notification sent for ISO 9001", who: "System", date: "1 Jun 2026", tone: "danger" },
-    { label: "Public Liability Insurance expired — supplier blocked", who: "System", date: "15 May 2026", tone: "danger" },
-    { label: "Compliance resolved — insurance uploaded", who: "Laura Heinz", date: "10 Mar 2026", tone: "success" },
-    { label: "Compliance flag raised on Framework Contract", who: "System", date: "18 Feb 2026", tone: "warning" },
-    { label: "Contract renewal reminder triggered", who: "System", date: "3 Jan 2026", tone: "neutral" },
-    { label: "Profile last updated — annual review", who: "Sabine Müller", date: "15 Dec 2025", tone: "neutral" },
-  ],
-};
 
 export function SupplierProfile({
   supplierId,
@@ -55,6 +43,7 @@ export function SupplierProfile({
     contracts: CONTRACTS,
     docs: DOCS,
     unreadFor,
+    activityFor,
   } = useLynkData();
   const { t } = useI18n();
   const [previewDoc, setPreviewDoc] = useState<SupplierDoc | null>(null);
@@ -80,7 +69,8 @@ export function SupplierProfile({
   const tickets = TICKETS.filter((t) => t.entityName === supplier.name);
   const contracts = CONTRACTS.filter((c) => c.supplierName === supplier.name);
   const docs = DOCS.filter((d) => d.supplierId === supplierId);
-  const activity = ACTIVITY[supplierId] ?? [];
+  // The supplier's own history from activity_log, newest first.
+  const activity = activityFor(supplierId);
   const healthScore = supplier.rating ?? 60;
 
   return (
@@ -339,8 +329,8 @@ export function SupplierProfile({
               {t("Activity Timeline")}
             </Text>
             <div className="space-y-3">
-              {activity.map((a, i) => (
-                <div key={i} className="flex gap-2 text-sm">
+              {activity.map((a) => (
+                <div key={a.id} className="flex gap-2 text-sm">
                   <span
                     className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
                       a.tone === "success"
@@ -353,9 +343,9 @@ export function SupplierProfile({
                     }`}
                   />
                   <div>
-                    <div className="font-medium leading-tight">{t(a.label)}</div>
+                    <div className="font-medium leading-tight">{t(a.action)}</div>
                     <div className="text-xs text-muted-foreground">
-                      {a.date} · {a.who}
+                      {activityDateLabel(a.occurredAt, t)} · {a.actor}
                     </div>
                   </div>
                 </div>

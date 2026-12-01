@@ -300,20 +300,128 @@ export interface Principal {
   associatesCount?: number;
 }
 
-export type RelationshipStatus = "prospect" | "supplier" | "inactive";
+/* Supplier associates (ONE: Account → Associates) -------------------------- */
 
-export interface SupplierPrincipalRelationship {
+/** A person at one associate. Stored as jsonb on `supplier_associates.contacts`. */
+export interface AssociateContact {
+  name: string;
+  function: string | null;
+  area: string | null;
+  phone: string | null;
+  extension: string | null;
+  mobile: string | null;
+  email: string | null;
+  primary: boolean;
+}
+
+/** Stored as jsonb on `supplier_associates.bank_accounts`; dates are ISO (yyyy-mm-dd). */
+export interface BankAccount {
+  purpose: string;
+  holder: string;
+  iban: string;
+  bic: string | null;
+  bankName: string | null;
+  validFrom: string | null;
+  validUntil: string | null;
+  approvalStatus: string;
+}
+
+/**
+ * The head office (`isHq`, exactly one per supplier) or a branch. `suppliers`
+ * is the Account level; the company data lives here. A null on a branch means
+ * "inherited from the HQ" — never "empty".
+ */
+export interface SupplierAssociate {
   id: string;
-  supplierProfileId: string;
+  supplierId: string;
+  isHq: boolean;
+  branchName: string | null;
+  legalName: string | null;
+  legalForm: string | null;
+  industry: string | null;
+  vatId: string | null;
+  taxNumber: string | null;
+  registerNo: string | null;
+  registerCourt: string | null;
+  website: string | null;
+  street: string | null;
+  postcode: string | null;
+  city: string | null;
+  country: string | null;
+  phone: string | null;
+  email: string | null;
+  correspondenceLanguage: string | null;
+  onboardingStatus: string | null;
+  /** null on a branch = inherited from the HQ. */
+  contacts: AssociateContact[] | null;
+  /** null on a branch = inherited from the HQ. */
+  bankAccounts: BankAccount[] | null;
+}
+
+/* Supplier relations (principal × supplier) -------------------------------- */
+
+export type RelationStage = "prospect" | "supplier";
+export type RelationStatus = "Approved" | "Blocked" | "Inactive";
+export type RelationRole = "Creditor" | "Debtor" | "Creditor & debtor";
+
+/**
+ * The part of a relation the supplier may see — and the only shape supplier
+ * portal code is given. `id` is relationshipId(principalId, supplierId).
+ */
+export interface PortalSupplierRelation {
+  id: string;
   principalId: string;
-  principalName: string;
-  status: RelationshipStatus;
-  /** @deprecated Derived from chat_messages now — see useLynkData().unreadFor(). */
-  unreadCount: number;
+  supplierId: string;
+  stage: RelationStage;
+  status: RelationStatus;
+  /** Open items from this principal (portal Principals page). */
   pendingCount: number;
-  rejectedCount: number;
-  /** @deprecated Derived from chat_messages now — see useLynkData().lastMessageFor(). */
-  lastMessage?: { from: string; text: string; at: string };
+  /** Changes this principal asked for (portal Principals page). */
+  changesRequestedCount: number;
+}
+
+/** One ERP company of the principal's group. Principal-internal. */
+export interface GroupCompany {
+  name: string;
+  erpSystem: string | null;
+  role: RelationRole | null;
+  creditorNo: string | null;
+  debtorNo: string | null;
+  status: string;
+  statusReason: string | null;
+  since: string | null;
+}
+
+/**
+ * The whole relation, principal-internal fields included. Owned by the
+ * principal; never loaded in the supplier portal (LYNK-114 adds the query).
+ */
+export interface SupplierRelation extends PortalSupplierRelation {
+  statusReason: string | null;
+  statusUntil: string | null;
+  role: RelationRole | null;
+  businessPartnerNo: string | null;
+  ownerUserId: string | null;
+  segmentation: string | null;
+  premium: boolean;
+  internalNote: string | null;
+  groupCompanies: GroupCompany[];
+}
+
+/* Supplier activity --------------------------------------------------------- */
+
+export type ActivityTone = "warning" | "success" | "danger" | "neutral";
+
+/** One `activity_log` row that belongs to a supplier's history. */
+export interface ActivityEntry {
+  id: string;
+  supplierId: string;
+  /** ISO timestamp. */
+  occurredAt: string;
+  actor: string;
+  action: string;
+  detail: string | null;
+  tone: ActivityTone;
 }
 
 /* Chat ------------------------------------------------------------------- */

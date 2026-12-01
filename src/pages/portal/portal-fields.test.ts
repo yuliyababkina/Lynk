@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PORTAL_FIELDS, fieldError, hasSensitiveField } from "./portal-fields";
-import type { CompanyDetails, PortalFieldKey } from "./portal-data";
+import type { PortalFieldKey } from "./portal-data";
+import type { CompanyDetails } from "@/lib/company-details";
 
 /*
  * These decide two things the supplier can't see: whether a value is allowed

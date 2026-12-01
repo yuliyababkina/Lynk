@@ -82,3 +82,21 @@ export function sincePhrase(days: number | null, date: string, t: Translate): st
   if (days === 1) return t("Yesterday · {date}", { date });
   return t("{n} days ago · {date}", { n: days, date });
 }
+
+/**
+ * When a profile activity entry happened, the way the history has always read:
+ * "Today, 09:14", "Yesterday", else "1 Jun 2026". Local time of the viewer.
+ */
+export function activityDateLabel(occurredAt: string, t: Translate, now = new Date()): string {
+  const at = new Date(occurredAt);
+  if (Number.isNaN(at.getTime())) return occurredAt;
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOfDay(now) - startOfDay(at)) / DAY_MS);
+  if (days === 0) {
+    const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+    return t("Today, {time}", { time });
+  }
+  if (days === 1) return t("Yesterday");
+  const month = MONTHS[at.getMonth()];
+  return `${at.getDate()} ${month.charAt(0).toUpperCase()}${month.slice(1)} ${at.getFullYear()}`;
+}
