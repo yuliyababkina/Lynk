@@ -42,6 +42,12 @@ import {
   type ProspectDecision,
 } from "./db";
 import { isSupabaseConfigured } from "./supabase";
+import {
+  applyCompanyDetails,
+  blankHqAssociate,
+  supplierSyncFromCompany,
+  type CompanyDetails,
+} from "./company-details";
 import { useI18n } from "./i18n-context";
 import { resolveTicketTarget } from "./ticket-target";
 import { daysBetween } from "./date-phrases";
@@ -64,6 +70,9 @@ import type {
   ChatContext,
   ChatSide,
   User,
+  SupplierAssociate,
+  PortalSupplierRelation,
+  ActivityEntry,
 } from "../types";
 
 /** Who is writing. The app has no login, so the caller — which knows its own
@@ -124,10 +133,8 @@ export interface LynkDataValue extends LynkDataset {
     metadata?: { documentType?: string; issuingInstitution?: string; expiryDate?: string; doesNotExpire?: boolean }
   ) => Promise<void>;
   /** Onboarding: save the prospect's edited company profile to the DB. */
-  updateSupplierProfile: (
-    supplierId: string,
-    patch: { name?: string; vatId?: string; address?: string; region?: string }
-  ) => Promise<void>;
+  /** Saves the company profile onto the head office, keeping the old suppliers columns in sync. */
+  updateSupplierProfile: (supplierId: string, company: CompanyDetails) => Promise<void>;
   /** Onboarding: submit the prospect for Procurement review. */
   submitProspectForReview: (
     supplierId: string,
@@ -191,6 +198,14 @@ export interface LynkDataValue extends LynkDataset {
   }) => Promise<void>;
   /** Marks this side caught up, and re-arms the single-email rule. */
   markChatRead: (relationship: string, side: ChatSide) => void;
+  /** The supplier's head office — where its company data lives. */
+  hqAssociateFor: (supplierId: string) => SupplierAssociate | undefined;
+  /** Head office first, then branches. */
+  associatesFor: (supplierId: string) => SupplierAssociate[];
+  /** Every principal this supplier deals with — supplier-visible columns only. */
+  portalRelationsFor: (supplierId: string) => PortalSupplierRelation[];
+  /** The supplier's profile history, newest first. */
+  activityFor: (supplierId: string) => ActivityEntry[];
 }
 
 
@@ -776,33 +791,30 @@ export function LynkDataProvider({ children }: { children: ReactNode }) {
   );
 
   const updateSupplierProfile = useCallback(
-    async (
-      supplierId: string,
-      patch: { name?: string; vatId?: string; address?: string; region?: string }
-    ) => {
+    async (supplierId: string, company: CompanyDetails) => {
       assertTermsAccepted(supplierId);
+      const hq =
+        data?.associates.find((a) => a.supplierId === supplierId && a.isHq) ?? blankHqAssociate(supplierId);
+      const nextHq = applyCompanyDetails(hq, company);
+      const sync = supplierSyncFromCompany(
+        data?.suppliers.find((s) => s.id === supplierId),
+        company
+      );
       // Optimistically reflect the edit everywhere the supplier is shown.
       setData((prev) =>
         prev
           ? {
               ...prev,
-              suppliers: prev.suppliers.map((s) =>
-                s.id === supplierId
-                  ? {
-                      ...s,
-                      name: patch.name ?? s.name,
-                      vatId: patch.vatId ?? s.vatId,
-                      address: patch.address ?? s.address,
-                      region: patch.region ?? s.region,
-                    }
-                  : s
-              ),
+              associates: prev.associates.some((a) => a.id === nextHq.id)
+                ? prev.associates.map((a) => (a.id === nextHq.id ? nextHq : a))
+                : [...prev.associates, nextHq],
+              suppliers: prev.suppliers.map((s) => (s.id === supplierId ? { ...s, ...sync } : s)),
             }
           : prev
       );
-      await updateSupplierProfileDb(supplierId, patch);
+      await updateSupplierProfileDb(nextHq, sync);
     },
-    [assertTermsAccepted]
+    [assertTermsAccepted, data?.associates, data?.suppliers]
   );
 
   const submitProspectForReview = useCallback(
@@ -1111,6 +1123,29 @@ export function LynkDataProvider({ children }: { children: ReactNode }) {
     upsertCatalogueDb(c).catch(console.error);
   }, []);
 
+  const associatesFor = useCallback(
+    (supplierId: string) =>
+      (data?.associates ?? [])
+        .filter((a) => a.supplierId === supplierId)
+        .sort((a, b) => Number(b.isHq) - Number(a.isHq)),
+    [data?.associates]
+  );
+
+  const hqAssociateFor = useCallback(
+    (supplierId: string) => data?.associates.find((a) => a.supplierId === supplierId && a.isHq),
+    [data?.associates]
+  );
+
+  const portalRelationsFor = useCallback(
+    (supplierId: string) => (data?.relations ?? []).filter((r) => r.supplierId === supplierId),
+    [data?.relations]
+  );
+
+  const activityFor = useCallback(
+    (supplierId: string) => (data?.supplierActivity ?? []).filter((e) => e.supplierId === supplierId),
+    [data?.supplierActivity]
+  );
+
   const value = useMemo<LynkDataValue | null>(() => {
     if (!data) return null;
     return {
@@ -1156,6 +1191,10 @@ export function LynkDataProvider({ children }: { children: ReactNode }) {
       unreadRelationships,
       sendMessage,
       markChatRead,
+      hqAssociateFor,
+      associatesFor,
+      portalRelationsFor,
+      activityFor,
     };
   }, [
     data,
@@ -1199,6 +1238,10 @@ export function LynkDataProvider({ children }: { children: ReactNode }) {
     unreadRelationships,
     sendMessage,
     markChatRead,
+    hqAssociateFor,
+    associatesFor,
+    portalRelationsFor,
+    activityFor,
   ]);
 
   if (!value) {

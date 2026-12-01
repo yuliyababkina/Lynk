@@ -121,6 +121,7 @@ export function Onboarding({
     deleteOnboardingCase,
     revokeInvitation,
     unreadFor,
+    hqAssociateFor,
   } = useLynkData();
   const [tab, setTab] = useState<OnbTab>("All");
   const { t: tr, lang } = useI18n();
@@ -364,7 +365,7 @@ export function Onboarding({
           {linkedSupplier ? (
             <>
               {/* Submitted profile and documents — the same body the ticket panel shows. */}
-              <OnboardingApplicationBody supplier={linkedSupplier} docs={submittedDocs} className="mb-4" />
+              <OnboardingApplicationBody supplier={linkedSupplier} hq={hqAssociateFor(linkedSupplier.id)} docs={submittedDocs} className="mb-4" />
 
               <Text variant="eyebrow" as="div" className="mb-2">
                 {tr("PM Review")}

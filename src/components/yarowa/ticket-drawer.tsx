@@ -164,6 +164,7 @@ export function TicketDrawer({
     rejectDataChange,
     updateOnboardingEmail,
     renewContract,
+    hqAssociateFor,
   } = useLynkData();
   const { t } = useI18n();
   const sendInviteReminder = useInviteReminder();
@@ -382,7 +383,7 @@ export function TicketDrawer({
               <FactList facts={model.facts} />
               {target.kind === "data-change" && <DataChangeBody request={target.request} layout="stacked" />}
               {target.kind === "onboarding" && target.supplier && model.fullReview && (
-                <OnboardingApplicationBody supplier={target.supplier} docs={target.docs} />
+                <OnboardingApplicationBody supplier={target.supplier} hq={hqAssociateFor(target.supplier.id)} docs={target.docs} />
               )}
             </div>
           </section>

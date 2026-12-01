@@ -99,9 +99,4 @@ describe("the seeded demo tickets", () => {
       "Public Liability Insurance: Upload",
     ]);
   });
-
-  it("leaves Mehmet's contact blank, so his '3 required fields missing' is true", () => {
-    const { contact } = mehmet.company;
-    expect([contact.name, contact.email, contact.phone]).toEqual(["", "", ""]);
-  });
 });

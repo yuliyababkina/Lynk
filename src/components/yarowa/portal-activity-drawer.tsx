@@ -29,10 +29,10 @@ import {
   primaryActionLabel,
   secondaryActions,
   type ActivityItem,
-  type CompanyDetails,
   type PortalFieldKey,
   type Tone,
 } from "@/pages/portal/portal-data";
+import type { CompanyDetails } from "@/lib/company-details";
 import { PORTAL_FIELDS, fieldError, hasSensitiveField } from "@/pages/portal/portal-fields";
 import type { DocumentMetadata } from "@/lib/onboarding-documents";
 import type { ChatContext } from "@/types";

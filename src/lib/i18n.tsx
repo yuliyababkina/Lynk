@@ -579,6 +579,7 @@ const DE: Record<string, string> = {
   "5 days ago": "vor 5 Tagen",
   "8 days ago": "vor 8 Tagen",
   "Today, 09:14": "Heute, 09:14",
+  "Today, {time}": "Heute, {time}",
   "Yesterday, 14:02": "Gestern, 14:02",
 
   // Documents

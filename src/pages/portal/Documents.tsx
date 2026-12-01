@@ -17,10 +17,12 @@ export interface PortalDocumentsProps {
 }
 
 export function PortalDocuments({ supplierId }: PortalDocumentsProps) {
-  const { docs: allDocs } = useLynkData();
+  const { docs: allDocs, suppliers, hqAssociateFor } = useLynkData();
   const { t } = useI18n();
   const profile = getPortalProfile(supplierId);
-  const supplierName = profile.company.legalName;
+  // Documents are filed under the company's legal name, from its head office.
+  const supplierName =
+    hqAssociateFor(supplierId)?.legalName ?? suppliers.find((s) => s.id === supplierId)?.name ?? "";
   const activeUpdate = profile.requestedUpdates[0];
 
   const docs = allDocs.filter((d) => d.supplierId === supplierId);

@@ -8,11 +8,12 @@
  */
 import type { ComponentProps, ReactNode } from "react";
 import { Building2, ExternalLink, FileText, Mail, MapPin, Phone } from "lucide-react";
-import type { Contact, DocStatus, Supplier, SupplierDoc } from "@/types";
+import type { DocStatus, Supplier, SupplierAssociate, SupplierDoc } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n-context";
+import { reviewedCompany } from "@/lib/company-details";
 import { Text } from "@/shared/ui/typography";
 
 // Uploaded-document status → badge (mirrors the supplier portal).
@@ -46,28 +47,32 @@ function Field({ label, value }: { label: string; value: string }) {
 
 export function OnboardingApplicationBody({
   supplier,
+  hq,
   docs,
   className,
 }: {
   supplier: Supplier;
+  /** The supplier's head office, where the submitted company data lives. Old supplier columns when absent. */
+  hq?: SupplierAssociate;
   docs: SupplierDoc[];
   className?: string;
 }) {
   const { t } = useI18n();
-  const contact: Contact | undefined = supplier.contacts?.find((c) => c.primary) ?? supplier.contacts?.[0];
+  const company = reviewedCompany(supplier, hq);
+  const contact = company.contact;
 
   return (
     <div className={className}>
       <SectionLabel icon={<Building2 className="size-3.5" />}>{t("Company details")}</SectionLabel>
       <dl className="mb-4 space-y-2">
-        <Field label={t("Legal name")} value={supplier.name} />
-        <Field label={t("VAT ID")} value={supplier.vatId || "—"} />
+        <Field label={t("Legal name")} value={company.legalName} />
+        <Field label={t("VAT ID")} value={company.vatId || "—"} />
         <Field label={t("Trade")} value={supplier.trade ? t(supplier.trade) : "—"} />
         <Field label={t("Region")} value={supplier.region ? t(supplier.region) : "—"} />
       </dl>
 
       <SectionLabel icon={<MapPin className="size-3.5" />}>{t("Registered address")}</SectionLabel>
-      <Text className="mb-4">{supplier.address || "—"}</Text>
+      <Text className="mb-4">{company.address || "—"}</Text>
 
       {contact && (
         <div className="mb-4">

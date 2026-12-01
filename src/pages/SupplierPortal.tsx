@@ -21,10 +21,12 @@ import { NotificationBell } from "@/components/yarowa/notification-bell";
 import { useLynkData } from "@/lib/lynk-data-context";
 import { relationshipId } from "@/lib/db";
 import { useI18n } from "@/lib/i18n-context";
-import { PRINCIPAL_ID, SUPPLIER_RELATIONSHIPS_MARTIN, SUPPLIER_RELATIONSHIPS_MEHMET } from "@/data";
+import { PRINCIPAL_ID } from "@/data";
+import { toPortalPrincipals } from "@/lib/portal-relations";
 import { PRINCIPAL_SHORT } from "@/lib/principal";
 import type { ChatContext } from "@/types";
-import { getPortalProfile, type CompanyDetails, type OverviewGroup } from "./portal/portal-data";
+import { getPortalProfile, type OverviewGroup } from "./portal/portal-data";
+import { resolveCompanyDetails, type CompanyDetails } from "@/lib/company-details";
 
 export type PortalView =
   | "overview"
@@ -71,7 +73,6 @@ function SupplierPortalBody({ supplierName, supplierId, onSwitchAccount }: Porta
      Overview panel is visible straight away, without a round trip. Switching
      persona starts from that persona's own data again. */
   const [groups, setGroups] = useState<OverviewGroup[]>(() => getPortalProfile(supplierId).overviewGroups);
-  const [company, setCompany] = useState<CompanyDetails>(() => getPortalProfile(supplierId).company);
   /* What was sent for endorsement, kept so a Pending Approval item can show the
      before/after instead of only saying that something is being reviewed. */
   const [changeRequests, setChangeRequests] = useState<Record<string, ChangeRecord[]>>({});
@@ -103,7 +104,21 @@ function SupplierPortalBody({ supplierName, supplierId, onSwitchAccount }: Porta
   }, []);
 
   const { t } = useI18n();
-  const { messagesFor, unreadRelationships } = useLynkData();
+  const { messagesFor, unreadRelationships, suppliers, hqAssociateFor, updateSupplierProfile, portalRelationsFor } =
+    useLynkData();
+  /* The company record is the head-office associate in the database — the same
+     row the principal sees. Edits saved from the Overview panel are written
+     there (and to the old supplier columns), not kept for the session only. */
+  const company = resolveCompanyDetails(
+    hqAssociateFor(supplierId),
+    suppliers.find((s) => s.id === supplierId)
+  );
+  const saveCompany = useCallback(
+    (next: CompanyDetails) => {
+      updateSupplierProfile(supplierId, next).catch(console.error);
+    },
+    [supplierId, updateSupplierProfile]
+  );
   /** Who this persona is, for the "Company | Person · role" line on each message. */
   const profile = getPortalProfile(supplierId);
 
@@ -116,14 +131,11 @@ function SupplierPortalBody({ supplierName, supplierId, onSwitchAccount }: Porta
      given. One supplier account, several principals, one thread each. */
   const myRelationships = useMemo(
     () =>
-      (supplierId === "supplier_mehmet_yilmaz"
-        ? SUPPLIER_RELATIONSHIPS_MEHMET
-        : SUPPLIER_RELATIONSHIPS_MARTIN
-      ).map((r) => ({
+      toPortalPrincipals(portalRelationsFor(supplierId)).map((r) => ({
         conversation: relationshipId(r.principalId, supplierId),
         principalName: r.principalName,
       })),
-    [supplierId]
+    [supplierId, portalRelationsFor]
   );
 
   const bellEntries = useMemo(
@@ -247,7 +259,7 @@ function SupplierPortalBody({ supplierName, supplierId, onSwitchAccount }: Porta
               supplierName={company.legalName}
               company={company}
               onClose={() => setActivity(null)}
-              onCompanyChange={setCompany}
+              onCompanyChange={saveCompany}
               onItemDone={itemDone}
               changeRequests={changeRequests}
               onOpenChat={(draft, draftContext) =>

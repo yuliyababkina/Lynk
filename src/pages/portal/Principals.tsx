@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useLynkData } from "@/lib/lynk-data-context";
 import { relationshipId } from "@/lib/db";
 import { useI18n } from "@/lib/i18n-context";
-import { SUPPLIER_RELATIONSHIPS_MARTIN, SUPPLIER_RELATIONSHIPS_MEHMET } from "@/data";
-import type { SupplierPrincipalRelationship } from "@/types";
+import { toPortalPrincipals } from "@/lib/portal-relations";
 import { Heading, Text } from "@/shared/ui/typography";
 
 export interface PortalPrincipalsProps {
@@ -15,17 +14,12 @@ export interface PortalPrincipalsProps {
   onOpenChat?: (relationship: string, principalName: string) => void;
 }
 
-/** Each persona's own set of principals, instead of always showing Martin's. */
-function relationshipsFor(supplierId: string): SupplierPrincipalRelationship[] {
-  return supplierId === "supplier_mehmet_yilmaz"
-    ? SUPPLIER_RELATIONSHIPS_MEHMET
-    : SUPPLIER_RELATIONSHIPS_MARTIN;
-}
-
 export function PortalPrincipals({ supplierId, onOpenChat }: PortalPrincipalsProps) {
   const { t } = useI18n();
-  const { unreadFor, lastMessageFor } = useLynkData();
-  const relationships = relationshipsFor(supplierId);
+  const { unreadFor, lastMessageFor, portalRelationsFor } = useLynkData();
+  /* From supplier_relations, supplier-visible columns only — this page never
+     sees the principal's internal notes, owner or status reasons. */
+  const relationships = toPortalPrincipals(portalRelationsFor(supplierId));
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -60,8 +54,8 @@ export function PortalPrincipals({ supplierId, onOpenChat }: PortalPrincipalsPro
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-2">
                     <h3 className="font-semibold">{relationship.principalName}</h3>
-                    <Badge variant={getStatusColor(relationship.status) as never}>
-                      {t(relationship.status.charAt(0).toUpperCase() + relationship.status.slice(1))}
+                    <Badge variant={getStatusColor(relationship.stage) as never}>
+                      {t(relationship.stage.charAt(0).toUpperCase() + relationship.stage.slice(1))}
                     </Badge>
                     {unread > 0 && (
                       <Badge variant="critical">{t("{count} unread", { count: unread })}</Badge>
@@ -74,7 +68,7 @@ export function PortalPrincipals({ supplierId, onOpenChat }: PortalPrincipalsPro
                     </div>
                     <div>
                       <p className="text-muted-foreground">{t("Changes Requested")}</p>
-                      <Text variant="stat" className="text-destructive">{relationship.rejectedCount}</Text>
+                      <Text variant="stat" className="text-destructive">{relationship.changesRequestedCount}</Text>
                     </div>
                     <div>
                       <p className="text-muted-foreground">{t("Messages")}</p>
