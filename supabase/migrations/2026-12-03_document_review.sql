@@ -79,8 +79,10 @@ update supplier_docs set
               {"date":"28 Nov 2026","event":"Resubmitted by supplier","actor":"Laura Heinz","type":"upload"}]'
  where id = 'doc-002';
 
--- ISO 9001: renewal waiting for review (history unchanged).
+-- ISO 9001: renewal waiting for review (history unchanged). Status set here too,
+-- so the check holds even if the renewal was approved in the app before.
 update supplier_docs set
+  status = 'pending-review',
   uploaded_by = 'Jonas Bauer', uploaded_at = timestamptz '2026-06-20 14:12 Europe/Berlin',
   check_result = 'Manual review', file_url = '/samples/sample-document.pdf'
  where id = 'doc-003';
