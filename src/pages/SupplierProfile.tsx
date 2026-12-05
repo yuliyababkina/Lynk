@@ -1,19 +1,34 @@
-import { useState, lazy, Suspense } from "react";
-import { ArrowLeft, Building2, Edit, Mail, MoreHorizontal, FileText, MessageSquare } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Lock } from "lucide-react";
 import { useLynkData } from "../lib/lynk-data-context";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { AlertBanner } from "@/components/yarowa/alert-banner";
-import { CriticalityIcon } from "@/components/yarowa/criticality-icon";
-import { criticalityLabel } from "@/lib/theme";
-import { docStatusMeta } from "@/lib/document-status";
-import { translateAgeLabel, translateTicketTitle } from "@/lib/ticket-i18n";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsTriggerWithCount } from "@/components/yarowa/tabs-trigger-with-count";
 import { relationshipId } from "@/lib/db";
 import { useI18n } from "@/lib/i18n-context";
-import { activityDateLabel } from "@/lib/date-phrases";
+import {
+  orderability,
+  profileWarnings,
+  servicesForPrincipal,
+  todayIso,
+  withInheritance,
+} from "@/lib/supplier-profile";
+import { useSupplierRelation } from "@/shared/hooks/use-supplier-relation";
+import { INPUT_ACTIONS, useTicketActions } from "@/shared/hooks/use-ticket-actions";
+import type { PanelActionId } from "@/lib/ticket-panel";
 import { PRINCIPAL_ID } from "@/data";
-import type { Ticket, SupplierDoc, ChatContext } from "../types";
-import { Heading, Text } from "@/shared/ui/typography";
+import type { ActivityEntry, Contract, Ticket, SupplierDoc, ChatContext } from "../types";
+import { ProfileHeader } from "./supplier-profile/profile-header";
+import { ProfileDialog, type ProfileDialogKind } from "./supplier-profile/profile-dialogs";
+import {
+  ActivityTab,
+  CompanyTab,
+  ComplianceTab,
+  InternalTab,
+  OverviewTab,
+  ServicesTab,
+  type ActivityLink,
+} from "./supplier-profile/profile-tabs";
+import { activityRowId, contractRowId, docRowId, ticketRowId } from "./supplier-profile/ticket-row-id";
 
 // Lazy — pulls the heavy pdfjs-dist bundle (+ worker) into its own chunk that is
 // only fetched when a user actually opens the PDF viewer.
@@ -21,15 +36,41 @@ const DocumentViewer = lazy(() =>
   import("@/components/yarowa/document-viewer").then((m) => ({ default: m.DocumentViewer }))
 );
 
+/**
+ * Supplier profile, principal view (LYNK-114). Structure follows
+ * public/wireframes/lynk-114-supplier-profile.html: a header that answers "can
+ * we order right now?", then Overview · Company · Services · Compliance ·
+ * Internal · Activity. Principal-internal data comes from useSupplierRelation
+ * and is never part of the data the supplier portal loads.
+ */
 export function SupplierProfile({
   supplierId,
   onBack,
   onSelectTicket,
+  activeTicketId,
+  onResolveTicket,
+  activeDocId,
+  onSelectDoc,
+  activeContractId,
+  onSelectContract,
   onOpenChat,
 }: {
   supplierId: string;
   onBack: () => void;
-  onSelectTicket: (t: Ticket) => void;
+  /** Opens the ticket panel beside the profile; `focusAction` opens it on that action. */
+  onSelectTicket: (t: Ticket, opts?: { focusAction?: PanelActionId }) => void;
+  /** The ticket open in the panel, if any. */
+  activeTicketId?: string;
+  /** Resolves a ticket the way the panel does (toast with undo). */
+  onResolveTicket: (ticket: Ticket, action: string) => void;
+  /** The document open in the compliance panel, if any. */
+  activeDocId?: string;
+  /** Opens a document in the compliance panel beside the profile. */
+  onSelectDoc: (doc: SupplierDoc) => void;
+  /** The contract whose ticket is open in the panel, if any. */
+  activeContractId?: string;
+  /** Opens a contract in the ticket panel beside the profile. */
+  onSelectContract: (contract: Contract) => void;
   /** Opens the shell's chat dock on this supplier's conversation. */
   onOpenChat: (
     supplierId: string,
@@ -38,329 +79,238 @@ export function SupplierProfile({
   ) => void;
 }) {
   const {
-    suppliers: SUPPLIERS,
-    tickets: TICKETS,
-    contracts: CONTRACTS,
-    docs: DOCS,
+    suppliers,
+    tickets,
+    ticketStatusById,
+    contracts,
+    docs,
+    onboardingCases,
+    users,
+    currentUser,
     unreadFor,
+    associatesFor,
     activityFor,
   } = useLynkData();
   const { t } = useI18n();
+  const { relation, block, unblock, reactivate, setInactive, assignOwner, requestDataUpdate } =
+    useSupplierRelation(supplierId);
+  const [tab, setTab] = useState("overview");
+  const [branchId, setBranchId] = useState<string | undefined>(undefined);
+  const [dialog, setDialog] = useState<ProfileDialogKind | null>(null);
   const [previewDoc, setPreviewDoc] = useState<SupplierDoc | null>(null);
-  const supplier = SUPPLIERS.find((s) => s.id === supplierId);
+  const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
+  const { targetOf, primaryActionOf, run } = useTicketActions(onResolveTicket);
+
+  /* The row that opened the side panel. When the panel closes (Esc, its close
+     button, a resolved ticket), focus goes back to that row if it is still there. */
+  const [openerId, setOpenerId] = useState<string | null>(null);
+  const panelOpen = Boolean(activeTicketId || activeDocId);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (panelOpen) {
+      wasOpen.current = true;
+      return;
+    }
+    if (wasOpen.current && openerId) document.getElementById(openerId)?.focus();
+    wasOpen.current = false;
+  }, [panelOpen, openerId]);
+
+  const openTicket = (ticket: Ticket, opts?: { focusAction?: PanelActionId }) => {
+    setOpenerId(ticketRowId(ticket.id));
+    onSelectTicket(ticket, opts);
+  };
+  const openDoc = (doc: SupplierDoc, from = docRowId(doc.id)) => {
+    setOpenerId(from);
+    onSelectDoc(doc);
+  };
+  const openContract = (contract: Contract, from = contractRowId(contract.id)) => {
+    setOpenerId(from);
+    onSelectContract(contract);
+  };
+
+  async function ticketAction(ticket: Ticket) {
+    const action = primaryActionOf(ticket);
+    // Needs input (a reason, a decision, reading the change): open the panel on it.
+    if (!action || INPUT_ACTIONS.includes(action.id)) {
+      openTicket(ticket, { focusAction: action?.id });
+      return;
+    }
+    setBusyTicketId(ticket.id);
+    try {
+      await run(ticket, targetOf(ticket), action.id);
+    } finally {
+      setBusyTicketId(null);
+    }
+  }
+
+  const supplier = suppliers.find((s) => s.id === supplierId);
   if (!supplier) return null;
 
-  /* The PM is always writing on behalf of the Principal that runs this tenant,
-     so the conversation is that principal's — never another's. */
-  const conversation = relationshipId(PRINCIPAL_ID, supplierId);
-  const unread = unreadFor(conversation, "principal");
+  const today = todayIso();
+  const associates = associatesFor(supplierId);
+  const hq = associates.find((a) => a.isHq);
+  const current = associates.find((a) => a.id === branchId) ?? hq;
+  const { associate, inherited } = current ? withInheritance(current, hq) : { associate: undefined, inherited: new Set<never>() };
 
+  const supplierDocs = docs.filter((d) => d.supplierId === supplierId);
+  const supplierContracts = contracts.filter((c) => c.supplierName === supplier.name);
+  const openTickets = tickets.filter(
+    (tk) => tk.entityName === supplier.name && (ticketStatusById.get(tk.id) ?? tk.status) !== "Resolved"
+  );
+  const onboardingCase = onboardingCases.find(
+    (c) => c.id === `onb-${supplierId}` || c.companyName === supplier.name
+  );
+  const warnings = profileWarnings({
+    docs: supplierDocs,
+    contracts: supplierContracts,
+    bankAccounts: hq?.bankAccounts ?? null,
+    today,
+  });
+  const order = relation ? orderability(relation, onboardingCase, today) : null;
+  const activity = activityFor(supplierId);
+  const contacts = associate?.contacts ?? [];
+  const keyContacts = contacts.filter((c) => c.primary || c.area === "Accounting" || c.area === "Emergency");
+  /* An activity entry links to the document or contract it names, when that
+     object is on file. activity_log stores no object reference, so entries that
+     name nothing stay plain text — nothing looks clickable that isn't. */
+  const activityLink = (entry: ActivityEntry): ActivityLink | null => {
+    const text = `${entry.action} ${entry.detail ?? ""}`.toLowerCase();
+    const rowId = activityRowId(entry.id);
+    const contract = supplierContracts.find((c) => c.ref && text.includes(c.ref.toLowerCase()));
+    if (contract) {
+      return { open: () => openContract(contract, rowId), selected: contract.id === activeContractId && openerId === rowId };
+    }
+    const doc = supplierDocs.find((d) => {
+      const name = d.documentName.toLowerCase();
+      return text.includes(name) || text.includes(name.replace(/ (certificate|declaration)$/, ""));
+    });
+    if (doc) return { open: () => openDoc(doc, rowId), selected: doc.id === activeDocId && openerId === rowId };
+    return null;
+  };
+
+  const problemDocs = warnings.declined.length + warnings.expired.length + warnings.missing.length + warnings.expiring.length;
+
+  const conversation = relationshipId(PRINCIPAL_ID, supplierId);
   function openChat() {
     onOpenChat(supplierId, undefined, {
       // While the profile is up, a document link previews in place rather than
       // sending the manager off to Compliance Monitoring.
       onOpenContext: (context) => {
-        const doc = DOCS.find((d) => d.id === context.id || d.documentName === context.id);
+        const doc = docs.find((d) => d.id === context.id || d.documentName === context.id);
         if (doc) setPreviewDoc(doc);
       },
     });
   }
 
-  const tickets = TICKETS.filter((t) => t.entityName === supplier.name);
-  const contracts = CONTRACTS.filter((c) => c.supplierName === supplier.name);
-  const docs = DOCS.filter((d) => d.supplierId === supplierId);
-  // The supplier's own history from activity_log, newest first.
-  const activity = activityFor(supplierId);
-  const healthScore = supplier.rating ?? 60;
-
   return (
     <div className="p-6">
-      <Button
-        variant="ghost"
-        onClick={onBack}
-        className="mb-3 flex h-auto justify-start gap-1 border-0 p-0 font-normal whitespace-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
-      >
-        <ArrowLeft size={14} className="size-3.5" /> {t("Suppliers Overview")} <span className="mx-1">/</span> <span className="text-foreground font-medium">{supplier.name}</span>
-      </Button>
+      <ProfileHeader
+        supplier={supplier}
+        hq={hq}
+        associates={associates}
+        branchId={current?.id}
+        onBranch={setBranchId}
+        relation={relation}
+        order={order}
+        warnings={warnings}
+        users={users}
+        currentUser={currentUser}
+        unread={unreadFor(conversation, "principal")}
+        onBack={onBack}
+        onChat={openChat}
+        onDialog={setDialog}
+        onAssignOwner={(id) => void assignOwner(id).catch(console.error)}
+        onOpenCompliance={() => setTab("compliance")}
+      />
 
-      <div className="flex items-start justify-between mb-5">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-lg bg-secondary flex items-center justify-center">
-            <Building2 size={20} className="text-muted-foreground" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <Heading level={1}>{supplier.name}</Heading>
-              <Badge variant="neutral">{t(supplier.stage)}</Badge>
-            </div>
-            <div className="text-xs text-muted-foreground mt-0.5">
-              {t(supplier.trade)} · {t(supplier.region)} ·{" "}
-              {t("Last active {when}", { when: translateAgeLabel(supplier.lastActive, t) })}
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-5">
-          <div className="text-center">
-            <Text variant="stat" as="div">{healthScore}</Text>
-            <div className="text-[10px] text-muted-foreground uppercase">{t("Health Score")}</div>
-          </div>
-          <div className="text-center">
-            <Text variant="stat" as="div">{supplier.openTickets}</Text>
-            <div className="text-[10px] text-muted-foreground uppercase">{t("Open Tickets")}</div>
-          </div>
-          <Button variant="outline">
-            <Edit size={14} /> {t("Edit")}
-          </Button>
-          <Button variant={unread > 0 ? "default" : "outline"} onClick={openChat}>
-            <MessageSquare size={14} /> {t("Chat")}
-            {unread > 0 && (
-              <Badge variant="count-critical" className="ml-1">
-                {unread}
-              </Badge>
-            )}
-          </Button>
-          <Button variant="outline">
-            <Mail size={14} /> {t("Contact")}
-          </Button>
-          <Button variant="ghost">
-            <MoreHorizontal size={16} />
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-5 gap-3 mb-5">
-        {[
-          { label: "Compliance", value: t(supplier.compliance === "Fully Compliant" ? "Good" : "Warning") },
-          { label: "Contracts", value: contracts.length > 0 ? t(contracts[0].status) : "—" },
-          {
-            label: "Documents",
-            value: t("{valid}/{total} valid", {
-              valid: docs.filter((d) => d.status === "valid").length,
-              total: docs.length || 5,
-            }),
-          },
-          { label: "Performance", value: `${healthScore}/100` },
-          { label: "Open Tickets", value: supplier.openTickets },
-        ].map((c) => (
-          <div key={c.label} className="bg-card border border-border rounded-lg p-3">
-            <div className="text-xs text-muted-foreground mb-1">{t(c.label)}</div>
-            <div className="font-semibold">{c.value}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="mb-5">
-        <Text variant="eyebrow" as="div" className="mb-2">
-          {t("Open Tickets")} · {tickets.length}
-        </Text>
-        <div className="bg-card border border-border rounded-xl">
-          {tickets.length === 0 && (
-            <div className="p-4 text-sm text-muted-foreground">{t("No open tickets.")}</div>
+      <Tabs value={tab} onValueChange={setTab} className="mt-5 gap-4">
+        <TabsList>
+          <TabsTrigger value="overview">{t("Overview")}</TabsTrigger>
+          <TabsTrigger value="company">{t("Company")}</TabsTrigger>
+          <TabsTrigger value="services">{t("Services")}</TabsTrigger>
+          {problemDocs > 0 ? (
+            <TabsTriggerWithCount value="compliance" count={problemDocs}>
+              {t("Compliance")}
+            </TabsTriggerWithCount>
+          ) : (
+            <TabsTrigger value="compliance">{t("Compliance")}</TabsTrigger>
           )}
-          {tickets.map((ticket) => (
-            <Button
-              key={ticket.id}
-              variant="ghost"
-              onClick={() => onSelectTicket(ticket)}
-              className="flex h-auto w-full justify-between gap-3 rounded-none border-0 border-b border-border px-4 py-3 text-left font-normal leading-normal whitespace-normal last:border-b-0 hover:bg-secondary/50 dark:hover:bg-secondary/50"
-            >
-              <div className="min-w-0">
-                {/* Same treatment the Task Queue gives a ticket: the title is a
-                    templated backend string, the age a relative label. */}
-                <Text variant="label" as="div" className="truncate">{translateTicketTitle(ticket.title, t)}</Text>
-                <div className="text-xs text-muted-foreground mt-0.5">
-                  {translateAgeLabel(ticket.ageLabel, t)}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <Badge variant={ticket.criticality}>
-                  <CriticalityIcon criticality={ticket.criticality} />
-                  {t(criticalityLabel[ticket.criticality])}
-                </Badge>
-                <Button variant="outline">{t(ticket.primaryAction)}</Button>
-              </div>
-            </Button>
-          ))}
-        </div>
-      </div>
+          <TabsTrigger value="internal">
+            <Lock size={12} aria-hidden="true" /> {t("Internal")}
+          </TabsTrigger>
+          <TabsTrigger value="activity">{t("Activity")}</TabsTrigger>
+        </TabsList>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="bg-card border border-border rounded-xl p-4">
-          <Text variant="eyebrow" as="div" className="mb-3">{t("Contacts")}</Text>
-          <div className="space-y-3">
-            {supplier.contacts.map((c) => (
-              <div key={c.name} className="flex items-center justify-between text-sm">
-                <div>
-                  <span className="font-medium">{c.name}</span>{" "}
-                  {c.primary && <Badge variant="info">{t("Primary")}</Badge>}
-                  <div className="text-xs text-muted-foreground">{t(c.role)}</div>
-                  <div className="text-xs text-muted-foreground">{c.email}</div>
-                </div>
-                <div className="text-xs text-muted-foreground">{c.phone}</div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <TabsContent value="overview">
+          <OverviewTab
+            tickets={openTickets}
+            activeTicketId={activeTicketId}
+            onOpenTicket={(tk) => openTicket(tk)}
+            onTicketAction={(tk) => void ticketAction(tk)}
+            busyTicketId={busyTicketId}
+            docs={supplierDocs}
+            contracts={supplierContracts}
+            activeContractId={activeContractId}
+            onOpenContract={(c) => openContract(c)}
+            warnings={warnings}
+            keyContacts={keyContacts}
+            activity={activity}
+            activityLink={activityLink}
+            onOpenTab={setTab}
+          />
+        </TabsContent>
+        <TabsContent value="company">
+          <CompanyTab
+            associate={associate}
+            inherited={inherited}
+            associates={associates}
+            branchId={current?.id}
+            today={today}
+            onBranch={setBranchId}
+            onRequestUpdate={() => setDialog("request")}
+          />
+        </TabsContent>
+        <TabsContent value="services">
+          <ServicesTab services={servicesForPrincipal(associate?.services ?? null, PRINCIPAL_ID)} regions={associate?.regions ?? null} />
+        </TabsContent>
+        <TabsContent value="compliance">
+          <ComplianceTab
+            docs={supplierDocs}
+            missing={warnings.missing}
+            contracts={supplierContracts}
+            onPreview={setPreviewDoc}
+            activeDocId={activeDocId}
+            onOpenDoc={(d) => openDoc(d)}
+            activeContractId={activeContractId}
+            onOpenContract={(c) => openContract(c)}
+          />
+        </TabsContent>
+        <TabsContent value="internal">
+          <InternalTab relation={relation} />
+        </TabsContent>
+        <TabsContent value="activity">
+          <ActivityTab entries={activity} linkOf={activityLink} />
+        </TabsContent>
+      </Tabs>
 
-        <div className="bg-card border border-border rounded-xl p-4">
-          <Text variant="eyebrow" as="div" className="mb-3">{t("Services")}</Text>
-          <div className="text-xs text-muted-foreground mb-1">{t("Trade Categories")}</div>
-          <div className="flex flex-wrap gap-1.5 mb-3">
-            {[supplier.trade, "Site Safety"].map((tag) => (
-              <Badge key={tag} variant="neutral">
-                {t(tag)}
-              </Badge>
-            ))}
-          </div>
-          <div className="text-xs text-muted-foreground mb-1">{t("Regions Served")}</div>
-          <div className="flex flex-wrap gap-1.5 mb-3">
-            {supplier.regionsServed.map((r) => (
-              <Badge key={r} variant="neutral">
-                {t(r)}
-              </Badge>
-            ))}
-          </div>
-          <div className="text-xs text-muted-foreground mb-1">{t("Capabilities")}</div>
-          <div className="flex flex-wrap gap-1.5">
-            {supplier.capabilities.map((c) => (
-              <Badge key={c} variant="neutral">
-                {t(c)}
-              </Badge>
-            ))}
-          </div>
-        </div>
-
-        <div className="bg-card border border-border rounded-xl p-4">
-          <div className="flex items-center justify-between mb-3">
-            <Text variant="eyebrow" as="div">{t("Documents")}</Text>
-            <span className="text-xs text-muted-foreground">{t("{count} on file", { count: docs.length })}</span>
-          </div>
-          <div className="divide-y divide-border">
-            {docs.map((d) => {
-              const badgeVariant =
-                d.status === "valid" ? "success" : d.status === "blocked" ? "danger" : "warning";
-              return (
-                <div key={d.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                  <div className="min-w-0">
-                    {d.fileUrl ? (
-                      <Button
-                        variant="ghost"
-                        onClick={() => setPreviewDoc(d)}
-                        className="flex h-auto justify-start gap-1.5 border-0 p-0 truncate hover:bg-transparent hover:text-accent hover:underline dark:hover:bg-transparent"
-                        title={t("Preview attached document")}
-                      >
-                        <FileText size={14} className="size-3.5 text-muted-foreground shrink-0" />
-                        {t(d.documentName)}
-                      </Button>
-                    ) : (
-                      <Text variant="label" as="span" className="flex items-center gap-1.5 truncate">
-                        <FileText size={14} className="text-muted-foreground shrink-0" />
-                        {t(d.documentName)}
-                      </Text>
-                    )}
-                    <div className="text-xs text-muted-foreground mt-0.5 truncate">
-                      {t(d.documentCategory)}
-                      {d.expiryDate ? ` · ${t("Expires {date}", { date: d.expiryDate })}` : ""}
-                    </div>
-                  </div>
-                  <Badge variant={badgeVariant} className="shrink-0">
-                    {t(docStatusMeta(d.status).label)}
-                  </Badge>
-                </div>
-              );
-            })}
-            {docs.length === 0 && (
-              <div className="text-sm text-muted-foreground">{t("No documents on file.")}</div>
-            )}
-          </div>
-        </div>
-
-        <div className="bg-card border border-border rounded-xl p-4">
-          <div className="flex items-center justify-between mb-3">
-            <Text variant="eyebrow" as="div">{t("Contracts")}</Text>
-            <span className="text-xs text-accent">{t("View all")}</span>
-          </div>
-          <div className="space-y-2 text-sm">
-            {contracts.map((c) => (
-              <div key={c.id} className="flex items-center justify-between">
-                <div>
-                  <div className="font-medium">{c.ref}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {t(c.type)} · {t("Valid to {date}", { date: c.endDate })}
-                  </div>
-                </div>
-                <Badge variant="warning">{t(c.status)}</Badge>
-              </div>
-            ))}
-            {contracts.length === 0 && (
-              <div className="text-muted-foreground">{t("No contracts on file.")}</div>
-            )}
-          </div>
-        </div>
-
-        {supplier.iban && (
-          <div className="bg-card border border-border rounded-xl p-4">
-            <Text variant="eyebrow" as="div" className="mb-3">
-              {t("Master Data")}
-            </Text>
-            <div className="space-y-2 text-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">{t("VAT ID")}</span>
-                <span className="font-medium">{supplier.vatId}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">{t("IBAN")}</span>
-                <span className="font-medium">{supplier.iban}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">{t("Address")}</span>
-                <span className="font-medium">{supplier.address}</span>
-              </div>
-            </div>
-            <AlertBanner type="warning" className="mt-3">
-              {t("IBAN change request pending four-eyes approval")}
-            </AlertBanner>
-          </div>
-        )}
-
-        {activity.length > 0 && (
-          <div className="bg-card border border-border rounded-xl p-4">
-            <Text variant="eyebrow" as="div" className="mb-3">
-              {t("Activity Timeline")}
-            </Text>
-            <div className="space-y-3">
-              {activity.map((a) => (
-                <div key={a.id} className="flex gap-2 text-sm">
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
-                      a.tone === "success"
-                        ? "bg-success"
-                        : a.tone === "danger"
-                        ? "bg-critical"
-                        : a.tone === "warning"
-                        ? "bg-high"
-                        : "bg-low"
-                    }`}
-                  />
-                  <div>
-                    <div className="font-medium leading-tight">{t(a.action)}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {activityDateLabel(a.occurredAt, t)} · {a.actor}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+      {dialog && (
+        <ProfileDialog
+          key={dialog}
+          kind={dialog}
+          supplierName={supplier.name}
+          onClose={() => setDialog(null)}
+          onBlock={block}
+          onUnblock={dialog === "reactivate" ? reactivate : unblock}
+          onInactive={setInactive}
+          onRequest={requestDataUpdate}
+        />
+      )}
 
       {previewDoc && (
         <Suspense fallback={null}>
           <DocumentViewer doc={previewDoc} onClose={() => setPreviewDoc(null)} />
         </Suspense>
       )}
-
     </div>
   );
 }

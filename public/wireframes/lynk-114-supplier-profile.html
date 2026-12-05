@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Supplier Profile Wireframe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: working wireframe for LYNK-114, on the Lynk shadcn/ui setup (Stone neutrals tinted to hue 134, Yarowa green primary)
+   IDEA: the Lynk app itself, built from the repo's shadcn parts, plus a review toolbar to switch role and scenario
+   PICTURE: the live supplier profile, interactive (Tabs, AlertDialog, DropdownMenu, Popover+Command, Table)
+   COLOUR and TYPE: tokens copied from src/index.css and src/styles/tokens.css; Geist
+   DOCUMENTATION: magenta (--doc) marks notes, labels and scenario text only, never the mock-up
+   LAYOUT: toolbar on top, profile below, design notes in a side rail; "Component labels" names each shadcn part */
+:root{color-scheme:light dark;
+--hue:134;
+--background:light-dark(oklch(1 0 0),oklch(0.147 0.006 var(--hue)));--page:light-dark(oklch(0.985 0.003 var(--hue)),oklch(0.147 0.006 var(--hue)));
+--foreground:light-dark(oklch(0.147 0.006 var(--hue)),oklch(0.985 0.003 var(--hue)));
+--card:light-dark(oklch(1 0 0),oklch(0.216 0.008 var(--hue)));
+--primary:light-dark(color-mix(in srgb,#4C8A14,black 18%),color-mix(in srgb,#4C8A14,black 18%));--primary-foreground:#fff;
+--secondary:light-dark(oklch(0.967 0.004 var(--hue)),oklch(0.274 0.009 var(--hue)));
+--muted:light-dark(oklch(0.97 0.004 var(--hue)),oklch(0.268 0.009 var(--hue)));--muted-foreground:light-dark(oklch(0.54 0.016 var(--hue)),oklch(0.709 0.014 var(--hue)));
+--border:light-dark(oklch(0.923 0.006 var(--hue)),oklch(0.985 0.01 var(--hue) / 10%));--input:var(--border);--ring:light-dark(oklch(0.62 0.014 var(--hue)),oklch(0.553 0.016 var(--hue)));
+--destructive:light-dark(oklch(0.52 0.21 27.325),oklch(0.704 0.191 22.216));
+--sb:light-dark(oklch(0.97 0.02 134),oklch(0.30 0.05 134));--sb-fg:light-dark(oklch(0.38 0.10 134),oklch(0.88 0.12 134));--sb-bd:light-dark(oklch(0.90 0.045 134),oklch(0.38 0.06 134));
+--critical:#dc2626;--high:#a16207;--medium:#2563eb;--low:#64748b;--success:#008238;--warning:#a16207;--purple:#7c3aed;
+--mix-soft:light-dark(white,black);--mix-ink:light-dark(black,white);
+--radius:0.5rem;--tool:#1c1917;--tool-ink:#fafaf9;--doc:#c026d3;--doc-ink:#fff;--doc-soft:light-dark(#fdf4ff,#3b0a3f);--doc-text:light-dark(#86198f,#f0abfc)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--foreground);font:14px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+svg.i.s{width:14px;height:14px}
+/* review toolbar (not product UI) */
+.tb{position:sticky;top:0;z-index:20;background:#1c1917;color:#fafaf9;padding:10px max(2vw,12px);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.tb .grp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tb .lbl{opacity:.65;font-size:12px}
+.seg{display:flex;border:1px solid #57534e;border-radius:8px;overflow:hidden}
+.seg button{background:none;border:0;padding:7px 11px;color:#fafaf9;min-height:36px}
+.seg button[aria-pressed=true]{background:#fafaf9;color:#1c1917;font-weight:600}
+.tb select{background:#1c1917;color:#fafaf9;border:1px solid #57534e;border-radius:8px;padding:7px 10px;min-height:36px;max-width:340px}
+.tb label.chk{display:flex;gap:6px;align-items:center;font-size:13px}
+.tb .ghostbtn{background:transparent;color:#fafaf9;border:1px solid #57534e;border-radius:8px;padding:6px 10px}
+.scen{background:var(--doc-soft);color:var(--doc-text);padding:8px max(2vw,12px);font-size:13px;border-bottom:2px solid var(--doc)}.scen b{color:inherit}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:20px max(2vw,12px);max-width:1440px;margin:auto}
+.wrap.withnotes{grid-template-columns:minmax(0,1fr) 320px}
+@media(max-width:1000px){.wrap.withnotes{grid-template-columns:minmax(0,1fr)}}
+.crumb{color:var(--muted-foreground);font-size:13px;margin-bottom:10px;display:flex;gap:6px;align-items:center}
+/* Card */
+.card{background:var(--card);border-radius:calc(var(--radius) + 4px);padding:20px;box-shadow:0 1px 2px rgb(0 0 0/.05);outline:1px solid color-mix(in srgb,var(--foreground) 5%,transparent)}
+.hdr{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;justify-content:space-between}
+.logo{width:48px;height:48px;border-radius:var(--radius);background:var(--secondary);display:grid;place-items:center;color:var(--muted-foreground);flex:none}
+h1{font-size:24px;line-height:1.2;margin:0;font-weight:600;letter-spacing:-.01em}
+h2{font-size:16px;font-weight:500;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+h2>.btn{margin-left:auto}
+.sub{color:var(--muted-foreground);font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* Button */
+.btn{border:1px solid var(--border);background:var(--background);border-radius:calc(var(--radius) - 2px);padding:0 12px;height:32px;display:inline-flex;gap:6px;align-items:center;justify-content:center;white-space:nowrap;font-size:14px;font-weight:500}
+.btn:hover{background:var(--muted)}
+.btn.pri{background:var(--primary);color:var(--primary-foreground);border-color:transparent}
+.btn.pri:hover{background:color-mix(in srgb,var(--primary),black 8%)}
+.btn.sec{background:var(--sb);color:var(--sb-fg);border-color:var(--sb-bd)}
+.btn.dan{background:color-mix(in srgb,var(--destructive) 10%,transparent);color:var(--destructive);border-color:transparent}
+.btn.dan:hover{background:color-mix(in srgb,var(--destructive) 15%,transparent)}
+.btn.solid-dan{background:var(--destructive);color:#fff;border-color:transparent}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.sm{height:28px;padding:0 10px;font-size:13px}
+.btn.icon{width:32px;padding:0}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn:focus-visible,.tab:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 30%,transparent);border-color:var(--ring)}
+/* Badge (repo variants: success, warning, critical, high, medium, low, neutral, info, outline) */
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 8px;font-size:12px;font-weight:500;background:var(--secondary);color:var(--foreground);white-space:nowrap;line-height:1.3}
+.chip.ok{background:color-mix(in srgb,var(--success),var(--mix-soft) 88%);color:color-mix(in srgb,var(--success),var(--mix-ink) 35%)}
+.chip.warn{background:color-mix(in srgb,var(--warning),var(--mix-soft) 88%);color:color-mix(in srgb,var(--warning),var(--mix-ink) 35%)}
+.chip.bad{background:color-mix(in srgb,var(--critical),var(--mix-soft) 88%);color:color-mix(in srgb,var(--critical),var(--mix-ink) 35%)}
+.chip.info{background:color-mix(in srgb,var(--medium),var(--mix-soft) 88%);color:color-mix(in srgb,var(--medium),var(--mix-ink) 35%)}
+.chip.lock{background:transparent;border:1px solid var(--border);color:var(--muted-foreground)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.dot.ok{background:var(--success)}.dot.warn{background:var(--warning)}.dot.bad{background:var(--critical)}.dot.mut{background:var(--low)}.dot.info{background:var(--medium)}
+.order{margin-top:16px;border-top:1px solid var(--border);padding-top:14px;display:grid;gap:4px}
+.order .head{font-weight:600;font-size:15px;display:flex;gap:8px;align-items:center}
+.order .why{color:var(--muted-foreground);font-size:13px;padding-left:16px}
+.order .why.bad{color:color-mix(in srgb,var(--critical),var(--mix-ink) 20%)}.order .why.warn{color:var(--warning);display:flex;gap:6px;align-items:flex-start;padding-left:16px}
+.meta{margin-top:12px;display:flex;gap:6px 18px;flex-wrap:wrap;align-items:center;font-size:13px;background:var(--muted);border-radius:var(--radius);padding:8px 12px}
+.meta span.k{color:var(--muted-foreground)}
+/* Alert */
+.banner{border-radius:var(--radius);border:1px solid var(--border);background:var(--card);padding:10px 14px;margin-top:12px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;font-size:14px}
+.banner.bad{color:var(--destructive);border-color:color-mix(in srgb,var(--destructive) 30%,var(--border));background:color-mix(in srgb,var(--destructive) 5%,var(--card))}
+.banner.warn{color:color-mix(in srgb,var(--warning),var(--mix-ink) 20%);border-color:color-mix(in srgb,var(--warning) 30%,var(--border));background:color-mix(in srgb,var(--warning) 6%,var(--card))}
+.banner.info{color:var(--foreground)}.banner.mut{color:var(--muted-foreground);background:var(--muted);border-color:transparent}
+.banner p{margin:0;display:flex;gap:8px;align-items:flex-start}
+/* Tabs (default variant: muted list, active trigger on background) */
+.tabs{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--muted);border-radius:var(--radius);padding:3px;margin:20px 0 16px;max-width:100%}
+.tab{background:none;border:1px solid transparent;border-radius:calc(var(--radius) - 2px);padding:2px 12px;height:28px;color:color-mix(in srgb,var(--foreground) 60%,transparent);white-space:nowrap;display:flex;gap:6px;align-items:center;font-weight:500;font-size:14px}
+.tab:hover{color:var(--foreground)}
+.tab[aria-selected=true]{background:var(--background);color:var(--foreground);box-shadow:0 1px 2px rgb(0 0 0/.06)}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.full{grid-column:1/-1}
+.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:820px){.grid.two{grid-template-columns:minmax(0,1fr)}}
+/* FactList */
+dl{display:grid;grid-template-columns:minmax(120px,38%) 1fr;gap:6px 12px;margin:0}
+dt{color:var(--muted-foreground);font-size:13px;padding-top:1px}dd{margin:0}
+.inh{color:var(--muted-foreground);font-style:italic}
+.inh::after{content:" · from HQ";font-size:11px;font-style:normal}
+.miss{color:var(--destructive);font-size:13px}
+.src{font-size:12px;color:var(--muted-foreground);margin-top:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+/* Table */
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--muted-foreground);font-weight:500;height:40px;padding:0 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
+tbody tr:hover td{background:color-mix(in srgb,var(--muted) 50%,transparent)}
+tr:last-child td{border-bottom:0}
+td.area{font-size:12px;color:var(--muted-foreground);font-weight:600;background:var(--muted)!important;padding:4px 8px}
+.list>div{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);align-items:center;flex-wrap:wrap}
+.list>div:last-child{border-bottom:0}
+.empty{color:var(--muted-foreground);padding:16px;text-align:center;border:1px dashed var(--border);border-radius:var(--radius)}
+.later{opacity:.55}
+.area{font-size:12px;color:var(--muted-foreground);margin:12px 0 4px;font-weight:600}
+.n{display:none;width:20px;height:20px;border-radius:50%;background:var(--doc);color:var(--doc-ink);font-size:11px;font-weight:700;place-items:center;flex:none;cursor:pointer;border:0;padding:0}
+.withnotes .n{display:inline-grid}
+.notes{display:none}
+.withnotes .notes{display:block;position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto}
+.notes ol{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+.notes li{display:grid;grid-template-columns:20px 1fr;gap:8px;font-size:13px}
+.notes li.hl{background:var(--doc-soft);border-radius:6px}
+.notes{border-top:3px solid var(--doc)}.notes h2{color:var(--doc-text)}
+.notes .n{display:inline-grid}
+.stats{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted-foreground)}
+.stats b{color:var(--foreground);font-weight:600;font-size:20px;display:block;line-height:1.2}
+/* AlertDialog / Dialog */
+.ov{position:fixed;inset:0;background:rgb(0 0 0/.5);display:grid;place-items:center;z-index:50;padding:16px}
+.dlg{background:var(--background);border-radius:calc(var(--radius) + 4px);padding:24px;width:min(460px,100%);max-height:90vh;overflow:auto;display:grid;gap:14px;box-shadow:0 10px 30px rgb(0 0 0/.2);outline:1px solid color-mix(in srgb,var(--foreground) 10%,transparent)}
+.dlg h4{margin:0;font-size:18px;font-weight:600}
+.dlg label{display:grid;gap:6px;font-size:14px;font-weight:500}
+.dlg select,.dlg input,.dlg textarea{border:1px solid var(--input);border-radius:calc(var(--radius) - 2px);padding:6px 10px;background:transparent;font-size:16px;min-height:36px;font-weight:400;box-shadow:0 1px 2px rgb(0 0 0/.04)}
+.req{color:var(--destructive)}
+.radio{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:400!important}
+/* DropdownMenu / Popover */
+.menu{position:absolute;right:0;top:40px;z-index:10;background:var(--background);border-radius:var(--radius);padding:4px;min-width:240px;box-shadow:0 6px 20px rgb(0 0 0/.12);outline:1px solid color-mix(in srgb,var(--foreground) 10%,transparent);display:grid}
+.menu button{border:0;background:none;text-align:left;padding:6px 8px;border-radius:calc(var(--radius) - 2px);display:flex;gap:8px;align-items:center;font-size:14px}
+.menu button:hover{background:var(--muted)}
+.menu .dan{color:var(--destructive)}
+.menu hr{border:0;border-top:1px solid var(--border);margin:4px -4px}
+.person{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-radius:calc(var(--radius) - 2px);border:0;background:none;width:100%;text-align:left}
+.person:hover{background:var(--muted)}
+.cmd{border:0!important;border-bottom:1px solid var(--border)!important;border-radius:0!important;box-shadow:none!important;margin:-8px -8px 4px;padding:10px 12px!important}
+.av{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;font-size:10px;font-weight:600;background:color-mix(in srgb,oklch(0.55 0.10 185),var(--mix-soft) 76%);color:color-mix(in srgb,oklch(0.55 0.10 185),var(--mix-ink) 40%)}
+select.br{border:1px solid var(--input);border-radius:calc(var(--radius) - 2px);padding:0 8px;background:transparent;height:32px}
+.rel{position:relative}
+/* Ticket rows + Sheet */
+.list>.tkrow{cursor:pointer;margin:0 -10px;padding:10px;border-radius:var(--radius);border-bottom-color:transparent;box-shadow:0 1px 0 var(--border)}
+.tkrow:hover,.tkrow.sel{background:var(--muted)}.tkrow.sel{box-shadow:inset 3px 0 0 var(--primary)}
+.tkrow:focus-visible,tr.click:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+tr.click{cursor:pointer}
+.sheet{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--background);z-index:40;box-shadow:-8px 0 30px rgb(0 0 0/.15);border-left:1px solid var(--border);display:flex;flex-direction:column}
+.sheet .sh-h{padding:20px;border-bottom:1px solid var(--border);display:grid;gap:8px}
+.sheet .sh-b{padding:20px;overflow:auto;display:grid;gap:18px;align-content:start;flex:1}
+.sheet .sh-f{padding:14px 20px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.sheet h5,.lbp h5{margin:0 0 8px;font-size:13px;font-weight:500;color:var(--muted-foreground)}
+.obj{border:1px solid var(--border);border-radius:var(--radius);padding:12px;display:grid;gap:8px}
+.tl{display:grid;gap:10px;font-size:13px}.tl>div{display:grid;grid-template-columns:10px 1fr;gap:8px}.tl i{width:8px;height:8px;border-radius:50%;background:var(--border);margin-top:6px}
+/* Document review lightbox (full-screen Dialog) */
+.lbx{position:fixed;inset:0;z-index:60;background:rgb(0 0 0/.6);padding:16px;display:grid}
+.lbin{background:var(--background);border-radius:calc(var(--radius) + 4px);display:grid;grid-template-rows:auto 1fr;overflow:hidden;min-height:0}
+.lbh{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.lbbody{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:0}
+@media(max-width:900px){.lbbody{grid-template-columns:minmax(0,1fr);overflow:auto}}
+.lbprev{background:var(--muted);overflow:auto;padding:28px;display:grid;justify-items:center;align-content:start}
+.paper{background:#fff;color:#1c1917;width:min(560px,100%);aspect-ratio:1/1.414;box-shadow:0 2px 12px rgb(0 0 0/.12);padding:8% 9%;display:grid;align-content:start;gap:10px;font-size:12px}
+.paper b{font-size:17px}.paper .ln{height:7px;background:#e7e5e4;border-radius:3px}
+.lbp{border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0}
+.lbp .sc{padding:18px;overflow:auto;display:grid;gap:18px;align-content:start;flex:1}
+.lbp .bar{border-top:1px solid var(--border);padding:14px 18px;display:grid;gap:10px;background:var(--background)}
+.lbp .bar label{display:grid;gap:6px;font-size:14px;font-weight:500}
+.lbp .bar select,.lbp .bar input,.lbp .bar textarea{border:1px solid var(--input);border-radius:calc(var(--radius) - 2px);padding:6px 10px;background:transparent;font-size:16px;min-height:36px;font-weight:400}
+.btn.ok{background:var(--success);color:#fff;border-color:transparent}
+.btn.ok:hover{background:color-mix(in srgb,var(--success),black 8%)}
+/* Activity timeline with dots */
+.tline{list-style:none;margin:0;padding:0;position:relative}
+.tline::before{content:"";position:absolute;left:11px;top:6px;bottom:6px;width:1px;background:var(--border)}
+.tline .ti{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;padding:0 0 16px;position:relative}
+.tline .ti:last-child{padding-bottom:0}
+.tline .ti>.dot{width:10px;height:10px;margin:5px 7px 0;box-shadow:0 0 0 3px var(--card)}
+.tline .tg{font-size:12px;font-weight:600;color:var(--muted-foreground);margin:4px 0 12px 36px}
+.tline .nm{width:24px;height:24px;border-radius:50%;background:var(--card);border:1px solid var(--border);display:grid;place-items:center;color:var(--muted-foreground);position:relative}
+.notecard{border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;background:var(--card);display:grid;gap:6px}
+.notecard.pin{background:var(--muted);border-color:transparent}
+.notecard .nh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.notecard .na{margin-left:auto;display:flex;gap:2px}
+.notecard p{margin:0;white-space:pre-wrap}
+.notecard textarea,.composer textarea{border:1px solid var(--input);border-radius:calc(var(--radius) - 2px);padding:8px 10px;background:transparent;font-size:15px;width:100%;min-height:64px;resize:vertical}
+.composer{display:grid;gap:8px;margin-bottom:18px}
+.composer .cf{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.filt{display:inline-flex;gap:4px;flex-wrap:wrap;margin-bottom:16px}
+.filt button{border:1px solid var(--border);background:var(--background);border-radius:calc(var(--radius) - 2px);height:28px;padding:0 10px;font-size:13px}
+.filt button[aria-pressed=true]{background:var(--muted);border-color:var(--ring);font-weight:500}
+.pinned{margin-top:10px;display:flex;gap:8px;align-items:flex-start;font-size:13px;border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px}
+.pinned .i{color:var(--muted-foreground);margin-top:2px}
+/* Component labels */
+.comp [data-c]{position:relative;outline:1px dashed var(--doc);outline-offset:2px}
+.comp .menu[data-c]{position:absolute}.comp .sheet[data-c]{position:fixed}
+.comp [data-c]::before{content:attr(data-c);position:absolute;top:-9px;left:8px;z-index:5;font:600 10px/1.4 ui-monospace,monospace;background:var(--doc);color:var(--doc-ink);padding:0 5px;border-radius:4px;white-space:nowrap;pointer-events:none}
+@media(max-width:600px){h1{font-size:20px}dl{grid-template-columns:1fr}dt{margin-top:6px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--border)}.stack td{border:0;padding:2px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--muted-foreground)}.stack td:empty{display:none}.stack td.area{padding-inline-start:0}.stack td.area::before{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="tb" role="toolbar" aria-label="Wireframe controls">
+  <b>LYNK-114 · Supplier profile</b><span class="lbl">Review toolbar, not product UI</span>
+  <div class="grp"><span class="lbl">View as</span><div class="seg" id="views"></div></div>
+  <div class="grp"><span class="lbl">Scenario</span><select id="scen" aria-label="Scenario"></select></div>
+  <label class="chk"><input type="checkbox" id="notesT"> Design notes</label>
+  <label class="chk"><input type="checkbox" id="compT"> Component labels</label>
+  <button class="ghostbtn" id="reset">Reset scenario</button>
+</div>
+<div class="scen" id="scenDesc"></div>
+<div class="wrap" id="wrap">
+  <main id="app"></main>
+  <aside class="notes card" id="notes" aria-label="Design notes"><h2>Design notes</h2><ol id="notesList"></ol></aside>
+</div>
+<div id="dlg"></div>
+<p style="text-align:center;padding:0 0 24px;color:var(--doc-text);font-size:13px">Wireframe with fictional sample data (BauParts GmbH, LYNK-114 example workbook). Not a visual design.</p>
+<script>
+{
+const ICONS={lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',building:'<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/>',chat:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',mail:'<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',more:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',ban:'<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8M16 17H8M10 9H8"/>',back:'<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',pause:'<circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/>',user:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',check:'<path d="M20 6 9 17l-5-5"/>',chev:'<path d="m9 18 6-6-6-6"/>',chevl:'<path d="m15 18-6-6 6-6"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',ext:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',pin:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',note:'<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>',pencil:'<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',unlock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>'};
+const I=(n,c="")=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const $=s=>document.querySelector(s);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const PEOPLE=[["Procurement North",["Sabine Müller","Jonas Becker","Leonie Hartmann","Maximilian Schäfer-Oberhuber"]],["Procurement South",["Katharina Wiedemann-Lechner","Florian Brandstätter","Aylin Demir","Tobias Huber"]]];
+const INHERIT=["legalName","legalForm","industry","vat","tax","register","email","website","lang","billing","travel","mobile"];
+
+const BASE={
+ name:"BauParts GmbH",stage:"Supplier",lastActive:"2 days ago",performance:74,confirmed:"12 Mar 2025",
+ branches:[
+  {id:"BP-001",name:"München",hq:true,legalName:"BauParts GmbH",legalForm:"GmbH (legal entity)",industry:"Construction · Scaffolding",vat:"DE289347821",tax:"143/567/89012",register:"HRB 187634 · Munich Local Court",street:"Industriestraße 44",zip:"80807",city:"München",country:"DE",phone:"+49 89 4521 3000",mobile:"+49 171 452 1300",email:"info@bauparts.de",website:"bauparts.de",lang:"German",billing:"PO Box 40 12 20, 80712 München",desc:"Scaffolding & site safety in Bavaria",available:true,h24:true,hours:"Mon–Fri 07:00–17:00",travel:[25,45,80],onboarding:"Completed"},
+  {id:"BP-002",name:"Augsburg",hq:false,street:"Haunstetter Str. 112",zip:"86161",city:"Augsburg",country:"DE",phone:"+49 821 778 400",desc:"Scaffolding for Swabia",available:true,h24:false,hours:"Mon–Fri 07:00–16:00",onboarding:"Completed"},
+  {id:"BP-003",name:"Stuttgart",hq:false,street:"Heilbronner Str. 340",zip:"70469",city:"Stuttgart",country:"DE",phone:"+49 711 900 220",email:"stuttgart@bauparts.de",desc:"Concrete formwork & steel erection BW",available:false,h24:false,hours:"Mon–Fri 07:00–17:00",travel:[30,50,90],onboarding:"In progress"}],
+ contacts:[
+  {b:"BP-001",name:"Laura Heinz",fn:"Procurement Lead",area:"Orders & dispatch",phone:"+49 89 4521 3300",ext:"3300",email:"laura.heinz@bauparts.de",primary:true,login:true},
+  {b:"BP-001",name:"Klaus Bauer",fn:"Finance Director",area:"Accounting",phone:"+49 89 4521 3310",ext:"3310",email:"k.bauer@bauparts-gmbh.de",login:true},
+  {b:"BP-001",name:"Michael Wolf",fn:"Managing Director",area:"Management",phone:"+49 89 4521 3301",ext:"3301",email:"m.wolf@bauparts.de"},
+  {b:"BP-001",name:"Emergency hotline",fn:"24/7 dispatch",area:"Emergency",phone:"+49 89 4521 3999",email:"notdienst@bauparts.de"},
+  {b:"BP-001",name:"Sandra Kraus",fn:"Contract Manager",area:"Contracts",phone:"+49 89 4521 3320",ext:"3320",email:"s.kraus@bauparts.de"},
+  {b:"BP-001",name:"Jens Vogt",fn:"Lawyer (external)",area:"Legal",phone:"+49 89 220 1180",email:"vogt@kanzlei-vogt.de"},
+  {b:"BP-002",name:"Tim Öztürk",fn:"Branch Manager",area:"Orders & dispatch",phone:"+49 821 778 400",ext:"401",email:"t.oeztuerk@bauparts.de",primary:true,login:true},
+  {b:"BP-003",name:"Aylin Schreiber",fn:"Branch Manager",area:"Orders & dispatch",phone:"+49 711 900 220",ext:"221",email:"a.schreiber@bauparts.de",primary:true}],
+ bank:[
+  {purpose:"Payout",holder:"BauParts GmbH",iban:"DE44 •••• •••• •••• 3130 00",bank:"UniCredit Bank",from:"01 Mar 2021",until:"30 Nov 2026",status:"Expired"},
+  {purpose:"Payout",holder:"BauParts GmbH",iban:"DE21 •••• •••• •••• 4410 00",bank:"Commerzbank",from:"01 Dec 2026",until:"",status:"Pending",approvals:1},
+  {purpose:"Direct debit",holder:"BauParts GmbH",iban:"DE44 •••• •••• •••• 3130 00",bank:"UniCredit Bank",from:"01 Apr 2022",until:"",status:"Approved"}],
+ services:[
+  {b:"BP-001",mp:"uh",cat:"Construction",svc:"Concrete formwork",pricing:"As per contract (SPA Bau Bayern 2026)",av:true},
+  {b:"BP-001",mp:"uh",cat:"Construction",svc:"Steel erection",pricing:"As per contract (SPA Bau Bayern 2026)",av:true},
+  {b:"BP-001",mp:"uh",cat:"Site Safety",svc:"Scaffold supply",pricing:"Hourly rate",price:"68 € / hour",av:true},
+  {b:"BP-001",mp:"uh",cat:"Site Safety",svc:"Safety barriers",pricing:"As per contract",av:true},
+  {b:"BP-001",mp:"nw",cat:"Site Safety",svc:"Scaffold supply",pricing:"Hourly rate",price:"72 € / hour",av:true},
+  {b:"BP-002",mp:"uh",cat:"Site Safety",svc:"Scaffold supply",pricing:"Hourly rate",price:"68 € / hour",av:true},
+  {b:"BP-003",mp:"uh",cat:"Construction",svc:"Concrete formwork",pricing:"As per contract",av:false}],
+ regions:{"BP-001":["Upper Bavaria · 80*, 81*, 82*, 85*","Lower Bavaria · 84*"],"BP-002":["Swabia · 86*, 87*, 89*"],"BP-003":["Stuttgart · 70*, 71*, 73*"]},
+ languages:{"BP-001":["German · Native","English · Business fluent","Polish · Business fluent"],"BP-003":["German · Native","Turkish · Native"]},
+ certs:[{b:"BP-001",name:"ISO 9001",until:"18 Jul 2026",status:"Expired"},{b:"BP-001",name:"ISO 45001",until:"31 Mar 2027",status:"Approved"},{b:"BP-003",name:"DGUV-101-004 Contaminated areas",until:"30 Sep 2027",status:"Under review"}],
+ rel:{
+  uh:{principal:"Urban Habitat Management",short:"Urban Habitat",status:"Approved",role:"Creditor & debtor",bp:"4711-0045",owner:"Sabine Müller",ownerTeam:"Procurement North",
+   segmentation:"A",premium:true,id2:"300045",teamCode:"PB-01",erp:"Synced · 12 Nov 2026, 08:14",
+   note:"Preferred partner for scaffolding in the Munich area. Framework renewal in negotiation.",admin:"Duplicate 4711-0091 merged in Sep 2026",
+   internalDocs:["Framework_FWK-2024-0047.pdf","Audit_Q2-2026.pdf"],
+   groups:[{co:"Urban Habitat Residential GmbH",erp:"SAP S/4HANA Residential",role:"Creditor",cred:"300045",deb:"",status:"Active",since:"01 Mar 2021"},
+    {co:"Urban Habitat Commercial GmbH",erp:"SAP S/4HANA Commercial",role:"Creditor & debtor",cred:"310077",deb:"100812",status:"Active",since:"01 Apr 2022"},
+    {co:"Urban Habitat Hotels GmbH",erp:"SAP S/4HANA Commercial",role:"Creditor",cred:"310078",deb:"",status:"Blocked",reason:"Quality issues (ticket QM-2291)",since:"14 Sep 2026",by:"Lukas Hoffmann"}],
+   fields:[["SAP search term 1 / 2","BAUPARTS / MUC","Principal"],["KYC compliance check","Passed 10 Mar 2026","Principal (compliance team)"],["Tenant survey consent","Yes","Supplier"]],
+   sepa:[{co:"Urban Habitat Commercial GmbH",ref:"URB-C-000812",since:"01 Apr 2022",status:"Active (B2B)"}],
+   rented:[{ref:"MV-2000-004512",obj:"Gewerbepark Nord, Hall 3 · warehouse 420 m²"},{ref:"MV-2000-004513",obj:"Gewerbepark Nord · 6 parking spaces"}],
+   docs:[{name:"Conflict Minerals Declaration",cat:"Compliance",until:"30 Sep 2027",check:"Manual review",status:"Declined"},
+    {name:"Trade Licence",cat:"Licence",until:"14 Feb 2027",check:"Manual review",status:"Expiring"},
+    {name:"ISO 9001 Certificate",cat:"Certification",until:"18 Jul 2026",check:"Manual review",status:"Expired"},
+    {name:"Exemption certificate § 48b EStG",cat:"Tax",until:"31 Dec 2027",check:"BZSt online check passed · 03 Nov 2026",status:"Approved"},
+    {name:"Code of Conduct",cat:"Compliance",until:"",check:"Signed",status:"Approved"},
+    {name:"Bank confirmation",cat:"Finance",until:"",check:"First approval by Jonas Becker · 28 Nov 2026",status:"In review",fourEyes:true,approvals:1}],
+   contracts:[{no:"FWK-2024-0047",type:"Framework contract",title:"Scaffolding & site safety Bavaria",from:"01 Jul 2024",until:"13 Dec 2026",status:"Renewal urgent"},
+    {no:"SPA-BB-2026",type:"Single price agreement",title:"SPA Bau Bayern 2026",from:"01 Jan 2026",until:"31 Dec 2026",status:"Active"}],
+   consents:[["All information provided is correct.","Laura Heinz","12 Mar 2025, 10:41"],["Privacy notice acknowledged.","Laura Heinz","12 Mar 2025, 10:41"],["Consent to data processing according to privacy policy.","Laura Heinz","12 Mar 2025, 10:41"]],
+   tickets:[{t:"Framework Contract FWK-2024-0047 — 12 days to expiry",p:"Critical",a:"Renew",who:"Sabine Müller"},
+    {t:"IBAN change request — awaiting second approval",p:"High",a:"Approve",who:"Sabine Müller"},
+    {t:"Conflict Minerals Declaration — declined, waiting for resubmission",p:"High",a:"Remind",who:"Sabine Müller"},
+    {t:"Trade Licence — expires 14 Feb 2027",p:"Medium",a:"Remind",who:"Sabine Müller"}],
+   activity:[{w:"Today, 09:14",who:"Laura Heinz",e:"IBAN change request submitted by supplier",d:"New payout account Commerzbank from 01 Dec 2026",k:"data"},
+    {w:"Yesterday",who:"Sabine Müller",e:"Manual compliance reminder sent",d:"Trade Licence",k:"doc"},
+    {w:"14 Sep 2026",who:"Lukas Hoffmann",e:"Blocked for Urban Habitat Hotels GmbH",d:"Quality issues (ticket QM-2291)",k:"status"},
+    {w:"01 Jun 2026",who:"System",e:"30-day auto-notification sent for ISO 9001",d:"",k:"doc"},
+    {w:"15 May 2026",who:"System",e:"Public Liability Insurance expired — supplier blocked",d:"Automatic block (missing document)",k:"status"},
+    {w:"10 Mar 2026",who:"Laura Heinz",e:"Compliance resolved — insurance uploaded",d:"Automatic unblock",k:"status"},
+    {w:"15 Dec 2025",who:"Sabine Müller",e:"Profile updated — annual review",d:"",k:"data"}]},
+  nw:{principal:"Nordwohn AG",short:"Nordwohn",status:"Inactive",reason:"Company holidays",until:"06 Jan 2027",by:"Jonas Keller",since:"02 Nov 2026",role:"Creditor",bp:"NW-88213",owner:"Jonas Keller",ownerTeam:"Facility Procurement",
+   segmentation:"B",premium:false,id2:"",teamCode:"",erp:"Not connected",note:"Only scaffolding orders.",admin:"",internalDocs:[],
+   groups:[{co:"Nordwohn AG",erp:"SAP S/4HANA",role:"Creditor",cred:"NW-88213",deb:"",status:"Inactive",reason:"Company holidays until 06 Jan 2027",since:"21 Dec 2026"}],
+   fields:[["Framework category","B – regional","Principal"]],sepa:[],rented:[],
+   docs:[{name:"Public liability insurance",cat:"Insurance",until:"09 Mar 2027",check:"Manual review",status:"Approved"}],
+   contracts:[{no:"NW-RV-2025-12",type:"Framework contract",title:"Scaffolding services",from:"01 Jan 2025",until:"31 Dec 2027",status:"Active"}],
+   consents:[],tickets:[],
+   activity:[{w:"02 Nov 2026",who:"Jonas Keller",e:"Set inactive until 06 Jan 2027",d:"Company holidays",k:"status"}]}}};
+
+const SCEN={
+ issues:{t:"Approved, partly blocked, open issues, 3 branches",d:"The real BauParts case: blocked for one group company, declined and expired documents, contract about to expire, new IBAN waiting for the second approval, no valid approved payout account today."},
+ healthy:{t:"Approved, all good, single branch",d:"Most common case: one associate (HQ = branch), nothing needs attention. The profile should be short and calm."},
+ blocked:{t:"Blocked manually for the whole supplier",d:"A person blocked the supplier for all group companies with a mandatory reason. No orders possible."},
+ auto:{t:"Blocked automatically (missing document)",d:"System block because a required document expired. Lifts automatically once a valid document is approved."},
+ inactive:{t:"Inactive for a period",d:"Set inactive until a date (e.g. company holidays). Reactivates automatically."},
+ noowner:{t:"No owner assigned",d:"Relation without a responsible person. Owner is always a person (LYNK-115), never a team."},
+ prospect:{t:"Prospect in onboarding",d:"Not a supplier yet: no business partner number, no group companies, no contracts. Block is not offered, review is."},
+ sparse:{t:"Only required data",d:"Small supplier with the minimum MVP data. Optional fields are hidden, missing required data is flagged."}};
+
+function build(s){
+ const d=clone(BASE),u=d.rel.uh;
+ if(s==="healthy"||s==="sparse"||s==="prospect"){d.branches=[d.branches[0]];d.contacts=d.contacts.filter(c=>c.b==="BP-001");d.services=d.services.filter(x=>x.b==="BP-001");d.certs=d.certs.filter(c=>c.b==="BP-001")}
+ if(s==="healthy"){u.groups.forEach(g=>{g.status="Active";delete g.reason});u.docs.forEach(x=>{x.status="Approved";if(x.name.startsWith("Bank"))x.check="Approved"});u.docs[1].until="31 Aug 2028";u.docs[1].status="Approved";u.docs[2].until="18 Jul 2029";u.docs[0].until="30 Sep 2027";
+  u.contracts[0].until="30 Jun 2028";u.contracts[0].status="Active";u.tickets=[];d.bank=[{...BASE.bank[2],purpose:"Payout"},BASE.bank[2]];d.certs[0].status="Approved";d.certs[0].until="18 Jul 2029";
+  u.activity=[{w:"10 Nov 2026",who:"System",e:"Trade Licence renewed — approved",d:"",k:"doc"},{w:"15 Dec 2025",who:"Sabine Müller",e:"Profile updated — annual review",d:"",k:"data"}]}
+ if(s==="blocked"){Object.assign(u,{status:"Blocked",reason:"Quality issues",comment:"Repeated safety defects on site (QM-2291, QM-2304)",by:"Lukas Hoffmann",since:"28 Nov 2026"});u.activity.unshift({w:"28 Nov 2026",who:"Lukas Hoffmann",e:"Supplier blocked for all group companies",d:"Quality issues · Repeated safety defects on site",k:"status"})}
+ if(s==="auto"){Object.assign(u,{status:"Blocked",auto:true,reason:"Missing document: Public liability insurance",by:"System",since:"15 Nov 2026"});
+  u.docs.unshift({name:"Public liability insurance",cat:"Insurance",until:"14 Nov 2026",check:"Expired",status:"Expired"});
+  u.tickets.unshift({t:"Public liability insurance expired — supplier blocked automatically",p:"Critical",a:"Remind",who:"Sabine Müller"});
+  u.activity.unshift({w:"15 Nov 2026",who:"System",e:"Supplier blocked automatically",d:"Public liability insurance expired",k:"status"})}
+ if(s==="inactive"){Object.assign(u,{status:"Inactive",reason:"Company holidays",until:"06 Jan 2027",by:"Sabine Müller",since:"01 Dec 2026"});u.activity.unshift({w:"Today, 08:02",who:"Sabine Müller",e:"Set inactive until 06 Jan 2027",d:"Company holidays · reactivates automatically",k:"status"})}
+ if(s==="noowner"){u.owner=null;u.ownerTeam=null}
+ if(s==="prospect"){d.stage="Prospect";d.performance=null;Object.assign(u,{status:null,bp:null,role:null,groups:[],contracts:[],sepa:[],rented:[],fields:[],note:"",admin:"",internalDocs:[],segmentation:null,premium:null,id2:"",teamCode:"",erp:"Not created yet",onboarding:{step:5,total:9,label:"Documents review"}});
+  u.docs=[{name:"Trade Licence",cat:"Licence",until:"31 Aug 2028",check:"Waiting for review",status:"In review"},{name:"Public liability insurance",cat:"Insurance",until:"09 Mar 2027",check:"Waiting for review",status:"In review"},{name:"Code of Conduct",cat:"Compliance",until:"",check:"Not uploaded",status:"Missing"}];
+  u.tickets=[{t:"Onboarding application — ready for review",p:"High",a:"Review",who:"Sabine Müller"}];d.bank=[{...BASE.bank[1],status:"Pending",approvals:0,from:"—"}];d.branches[0].onboarding="In progress";
+  d.rel.nw=null;u.consents=u.consents.slice(0,2);u.activity=[{w:"Today, 09:40",who:"Laura Heinz",e:"Application submitted",d:"5 of 9 steps completed",k:"status"},{w:"20 Nov 2026",who:"Sabine Müller",e:"Invitation sent",d:"",k:"status"}]}
+ if(s==="sparse"){const b=d.branches[0];["mobile","website","lang","billing","desc","hours","tax","register","industry"].forEach(k=>b[k]=null);b.travel=null;b.h24=null;
+  d.contacts=[{...d.contacts[0],ext:"",area:"Orders & dispatch"}];d.bank=[{...BASE.bank[2],purpose:"Payout",bank:""}];d.services=d.services.filter(x=>x.mp==="uh").map(x=>({...x,price:"",pricing:""}));d.languages={};d.certs=[];d.regions={"BP-001":["Upper Bavaria · 80*, 81*"]};
+  Object.assign(u,{segmentation:null,premium:null,id2:"",teamCode:"",erp:"",note:"",admin:"",internalDocs:[],fields:[],sepa:[],rented:[],role:"Creditor",tickets:[],groups:[u.groups[0]],contracts:[u.contracts[1]],
+   docs:[{name:"Trade Licence",cat:"Licence",until:"31 Aug 2028",check:"Manual review",status:"Approved"}],activity:[{w:"02 Oct 2026",who:"Sabine Müller",e:"Supplier approved",d:"",k:"status"}]})}
+
+ for(const r of [d.rel.uh,d.rel.nw])if(r){r.notes=[];if(r.note)r.notes.push({id:r===d.rel.uh?"n1":"n3",text:r.note,by:r===d.rel.uh?"Sabine Müller":"Jonas Keller",w:r===d.rel.uh?"15 Oct 2026":"02 Nov 2026",pinned:true});if(r.admin)r.notes.push({id:"n2",text:"Duplicate business partner 4711-0091 was merged into this record.",by:"Lukas Hoffmann",w:"12 Sep 2026",pinned:false})}
+ return d}
+
+const st={tk:null,lb:null,view:"uh",scen:"issues",tab:"overview",branch:"BP-001",notes:false,d:build("issues"),dlg:null,hl:null};
+const VIEWS=[["uh","Principal · Urban Habitat"],["nw","Principal · Nordwohn"],["sup","Supplier · BauParts"]];
+
+// helpers
+const pill=(t,c)=>`<span class="chip ${c||""}">${t}</span>`;
+const N=k=>`<button class="n" data-n="${k}" aria-label="Design note ${k}">${k}</button>`;
+const stChip=s=>({Approved:"ok",Active:"ok",Completed:"ok",Signed:"ok","Active (B2B)":"ok",Expiring:"warn",Pending:"warn","In review":"warn","Under review":"warn","Renewal urgent":"warn","In progress":"warn",Inactive:"mut",Declined:"bad",Expired:"bad",Blocked:"bad",Missing:"bad",Rejected:"bad","Update requested":"warn","Upload requested":"warn"}[s]||"");
+const badge=s=>pill(s,stChip(s));
+const hq=()=>st.d.branches[0];
+const br=()=>st.d.branches.find(b=>b.id===st.branch)||hq();
+function val(k){const b=br();if(b[k]!=null&&b[k]!=="")return{v:b[k]};if(!b.hq&&INHERIT.includes(k)&&hq()[k]!=null&&hq()[k]!=="")return{v:hq()[k],inh:true};return{v:null}}
+const KEYS=new Set(Object.keys(BASE.branches[0]));
+function field(label,k,o={}){const r=(typeof k==="string"&&KEYS.has(k))?val(k):{v:k};if(r.v==null||r.v===""){if(o.req)return`<dt>${label}</dt><dd class="miss">Missing · required</dd>`;return o.show?`<dt>${label}</dt><dd class="sub">—</dd>`:""}
+ const v=o.fmt?o.fmt(r.v):r.v;return`<dt>${label}</dt><dd class="${r.inh?"inh":""}">${v}</dd>`}
+const isP=()=>st.view!=="sup";
+const rel=()=>st.d.rel[st.view==="nw"?"nw":"uh"];
+const prc=p=>pill(p,p==="Critical"?"bad":p==="High"?"warn":"info");
+
+function orderability(){
+ const r=rel(),d=st.d,out={issues:[]};
+ if(d.stage==="Prospect"){out.dot="mut";out.head=`Not orderable yet — onboarding step ${r.onboarding.step} of ${r.onboarding.total}`;out.why=[[`Next: ${r.onboarding.label}`,""]]}
+ else if(r.status==="Blocked"){out.dot="bad";out.head="Not orderable — blocked";out.why=[[`${r.reason}${r.comment?" · "+r.comment:""}`,"bad"],[`${r.auto?"Automatic block":"Blocked by "+r.by} · since ${r.since}${r.auto?" · lifts automatically when a valid document is approved":""}`,""]]}
+ else if(r.status==="Inactive"){out.dot="mut";out.head=`Not orderable until ${r.until} — inactive`;out.why=[[`${r.reason} · set by ${r.by} · reactivates automatically on ${r.until}`,""]]}
+ else{const act=r.groups.filter(g=>g.status==="Active"),bl=r.groups.filter(g=>g.status!=="Active");
+  if(!bl.length){out.dot="ok";out.head=r.groups.length>1?`Orderable — all ${r.groups.length} group companies`:"Orderable"}
+  else{out.dot="warn";out.head=`Orderable for ${act.length} of ${r.groups.length} group companies`}
+  out.why=bl.map(g=>[`${g.co.replace(" GmbH","")}: ${g.status.toLowerCase()} · ${g.reason} · since ${g.since}`,"bad"])}
+ const bad=r.docs.filter(x=>["Declined","Expired","Missing"].includes(x.status)).length,exp=r.docs.filter(x=>x.status==="Expiring").length,urg=r.contracts.filter(c=>c.status==="Renewal urgent");
+ const pend=d.bank.some(b=>b.status==="Pending"),payout=d.bank.some(b=>b.purpose==="Payout"&&b.status==="Approved");
+ if(bad)out.issues.push(`${bad} document${bad>1?"s":""} declined, expired or missing`);
+ if(exp)out.issues.push(`${exp} document expiring`);
+ urg.forEach(c=>out.issues.push(`Contract ${c.no} expires ${c.until}`));
+ if(d.stage!=="Prospect"&&!payout)out.issues.push("No approved payout account valid today");
+ else if(pend&&d.stage!=="Prospect")out.issues.push("New bank account waiting for approval");
+ return out}
+
+function header(){
+ const d=st.d,b=hq(),r=rel(),o=isP()?orderability():null;
+ const multi=d.branches.length>1;
+ const brSel=multi?`<label class="row sub" data-c="Select">Branch <select class="br" id="brSel" aria-label="Branch">${d.branches.map(x=>`<option value="${x.id}" ${x.id===st.branch?"selected":""}>${x.name}${x.hq?" (HQ)":""}</option>`).join("")}</select></label>${N(3)}`:"";
+ let actions;
+ if(!isP())actions=`<button class="btn" data-act="chat">${I("chat")}Chat with principals</button>`;
+ else if(d.stage==="Prospect")actions=`<button class="btn" data-act="chat">${I("chat")}Chat</button><button class="btn" data-act="contact">${I("mail")}Contact</button><button class="btn pri" data-act="review">Review application</button><span class="rel"><button class="btn icon" data-act="more" aria-label="More actions">${I("more")}</button>${st.more?moreMenu():""}</span>`;
+ else actions=`<button class="btn" data-act="chat">${I("chat")}Chat</button><button class="btn" data-act="contact">${I("mail")}Contact</button>${r.status==="Blocked"?`<button class="btn" data-act="unblock" ${r.auto?"disabled title='Lifts automatically'":""}>${I("unlock")}Unblock</button>`:`<button class="btn dan" data-act="block">${I("ban")}Block…</button>`}<span class="rel"><button class="btn icon" data-act="more" aria-label="More actions" aria-haspopup="menu">${I("more")}</button>${st.more?moreMenu():""}</span>${N(5)}`;
+ let h=`<div class="crumb">${I("back","s")}${isP()?"Suppliers Overview / ":"Company profile / "}<b style="color:var(--foreground);font-weight:500">${d.name}</b></div><section data-c="Card · page header" class="card"><div class="hdr"><div class="row" style="align-items:flex-start;gap:12px"><div class="logo">${I("building")}</div><div><div class="row"><h1>${d.name}</h1>${d.stage==="Prospect"?pill("Prospect","info"):""}</div>
+ <div class="sub">${[b.legalForm,b.industry].filter(Boolean).join(" · ")}${isP()?` · Last active ${d.lastActive}`:""}</div><div class="row" style="margin-top:6px">${brSel}</div></div></div><div class="row">${actions}</div></div>`;
+
+ if(isP()){
+  h+=`<div class="order" aria-live="polite" data-c="new pattern · orderability line"><div class="head"><span class="dot ${o.dot}"></span>${o.head}${N(1)}</div>${o.why.map(([t,c])=>`<div class="why ${c}">${t}</div>`).join("")}${o.issues.length?`<div class="why warn">${I("alert","s")}<span>${o.issues.join(" · ")}</span></div>`:""}</div>`;
+  h+=`<div class="meta" data-c="internal facts row">${pill(I("lock","s")+"Internal · "+r.short,"lock")}${N(2)}<span><span class="k">Role</span> ${r.role||"—"}</span><span><span class="k">Business partner no.</span> ${r.bp||"— assigned on approval"}</span>
+   <span class="row"><span class="k">Owner</span> ${r.owner?`<span class="av">${r.owner.split(" ").map(x=>x[0]).join("").slice(0,2)}</span> ${r.owner}`:`<span class="miss">Not assigned</span>`} ${st.view==="uh"?`<button class="btn sm ${r.owner?"ghost":"sec"}" data-act="owner" data-c="AssigneePicker">${r.owner?"Change":I("user","s")+"Assign owner"}</button>`:""}${N(6)}</span>
+   ${d.performance?`<span><span class="k">Performance</span> ${d.performance}/100</span>`:""}</div>`;
+  const pn=(r.notes||[]).filter(n=>n.pinned);if(pn.length)h+=`<div class="pinned" data-c="pinned note">${I("pin","s")}<span>${pn[0].text} <span class="sub">— ${pn[0].by}, ${pn[0].w}</span>${pn.length>1?` <button class="btn sm ghost" data-tab="activity">+${pn.length-1} more</button>`:""}</span></div>`;
+  if(r.status==="Blocked")h+=`<div data-c="Alert" class="banner bad"><p><b>${r.auto?"Blocked automatically":"Blocked"}</b> · ${r.reason}${r.comment?" — "+r.comment:""}<br><span style="opacity:.8">${r.auto?"System":r.by} · since ${r.since} · no new orders for any group company</span></p>${r.auto?`<button class="btn sm" data-tab="compliance">Open document</button>`:""}</div>`;
+  if(r.status==="Inactive")h+=`<div data-c="Alert" class="banner mut"><p><b>Inactive until ${r.until}</b> · ${r.reason} · reactivates automatically</p>${st.view==="uh"?`<button class="btn sm" data-act="reactivate">Reactivate now</button>`:""}</div>`;
+ } else {
+  h+=`<div data-c="Alert" class="banner info"><p>This is your company data as principals see it. Principal-internal data (status, numbers, notes) is not part of your profile.</p>${N(10)}</div>`;
+  if(d.stage==="Prospect"){const ob=st.d.rel.uh.onboarding;h+=`<div data-c="Alert" class="banner warn"><p><b>Complete your onboarding for Urban Habitat</b> · step ${ob.step} of ${ob.total} · ${ob.label}</p></div>`}
+ }
+ return h+`</section>`}
+
+function moreMenu(){const r=rel(),d=st.d;const items=[];
+ if(st.view==="uh"&&d.stage!=="Prospect"){if(r.status!=="Inactive")items.push(["inactive","Set inactive for a period…"]);items.push(["request","Request data update…"]);items.push(["blockco","Block for one group company…"])}
+ else items.push(["request","Request data update…"]);
+ const ic={inactive:"pause",request:"refresh",blockco:"ban"};return`<div class="menu" role="menu" data-c="DropdownMenu">${items.map(([a,t])=>`<button role="menuitem" class="${a==="blockco"?"dan":""}" data-act="${a}">${I(ic[a],"s")}${t}</button>`).join("")}</div>`}
+
+function tabs(){
+ const r=rel(),d=st.d;let T;
+ if(isP())T=[["overview","Overview"],["company","Company"],["services","Services"],["compliance","Compliance",r.docs.filter(x=>["Declined","Expired","Missing","Expiring"].includes(x.status)).length],["internal",I("lock","s")+"Internal"],["activity","Activity & notes"]];
+ else T=[["company","Company"],["services","Services"],["documents","Documents"],["principals","Principals"]];
+ if(!T.some(t=>t[0]===st.tab))st.tab=T[0][0];
+ return`<div class="tabs" role="tablist" data-c="Tabs · TabsList">${T.map(([k,l,c])=>`<button class="tab" role="tab" aria-selected="${st.tab===k}" data-tab="${k}">${l}${c?pill(c,"bad"):""}</button>`).join("")}${N(4)}</div>`}
+
+function overview(){
+ const r=rel(),d=st.d;
+ const tk=r.tickets.length?`<div class="list">${r.tickets.map((t,i)=>`<div class="tkrow ${st.tk===i?"sel":""}" role="button" tabindex="0" data-tk="${i}" aria-label="Open ticket: ${t.t}"><div><div>${t.t}</div><div class="sub">Assigned to ${t.who}</div></div><div class="row">${prc(t.p)}<button class="btn sm" data-ta="${i}">${t.a}</button><span class="sub">${I("chev","s")}</span></div></div>`).join("")}</div>`:`<div class="empty">Nothing needs your attention.</div>`;
+ const cnt=s=>r.docs.filter(x=>s.includes(x.status)).length;
+ const NOW=new Date("2026-12-01");const nextExp=r.docs.filter(x=>x.until&&new Date(x.until)>NOW).sort((a,b)=>new Date(a.until)-new Date(b.until)).map(x=>x.name+" · "+x.until)[0];
+ const prim=d.contacts.filter(c=>c.b===st.branch&&c.primary).concat(d.contacts.filter(c=>c.b===st.branch&&!c.primary&&["Accounting","Emergency"].includes(c.area)));
+ return`<div class="grid two"><section data-c="Card" class="card full"><h2>Needs attention · ${r.tickets.length} ${N(7)}${N(16)}</h2>${tk}</section>
+ <section data-c="Card" class="card"><h2>Compliance <button class="btn sm" data-tab="compliance">Open</button></h2><div class="stats"><span><b>${cnt(["Approved"])}</b> approved</span><span><b>${cnt(["Expiring","In review"])}</b> expiring or in review</span><span><b>${cnt(["Declined","Expired","Missing"])}</b> declined, expired or missing</span></div>${nextExp?`<div class="sub" style="margin-top:8px">Next expiry: ${nextExp}</div>`:""}</section>
+ <section data-c="Card" class="card"><h2>Contracts <button class="btn sm" data-tab="compliance">Open</button></h2>${r.contracts.length?`<div class="list">${r.contracts.map(c=>`<div><div><b>${c.no}</b><div class="sub">${c.type} · until ${c.until}</div></div>${badge(c.status)}</div>`).join("")}</div>`:`<div class="empty">No contracts yet. Contracts are sent after approval.</div>`}</section>
+ <section data-c="Card" class="card"><h2>Key contacts <button class="btn sm" data-tab="company">All contacts</button></h2><div class="list">${prim.map(c=>`<div style="display:block"><div class="row" style="justify-content:space-between"><span>${c.name} ${c.primary?pill("Primary","info"):""}</span><span class="sub">${c.area}</span></div><div class="sub">${c.fn} · ${c.phone} · ${c.email}</div></div>`).join("")||`<div class="miss">No contact for this branch</div>`}</div></section>
+ <section data-c="Card" class="card"><h2>Recent activity <button class="btn sm" data-tab="activity">All activity & notes</button></h2>${timeline(feed(r,"all").filter(x=>!(x.type==="n"&&x.pinned)).slice(0,4),false)}</section></div>`}
+
+function wDate(w){if(/^Today/.test(w)){const m=w.match(/(\d+):(\d+)/);return new Date(2026,11,1,m?+m[1]:12,m?+m[2]:0)}if(/^Yesterday/.test(w))return new Date(2026,10,30,12);const d=new Date(w);return isNaN(d)?new Date(2000,0,1):d}
+function grp(w){if(/^Today/.test(w))return"Today";if(/^Yesterday/.test(w))return"Yesterday";const d=wDate(w);return d.toLocaleDateString("en-GB",{month:"long",year:"numeric"})}
+function tone(x){const t=(x.e+" "+(x.d||"")).toLowerCase();if(/note deleted/.test(t))return"mut";if(/unblock|resolved|approved|reactivat|renewed|uploaded/.test(t))return"ok";if(/blocked|expired|declined|rejected/.test(t))return"bad";if(/request|reminder|remind|notification|expir|flag|inactive|submitted|invitation/.test(t))return"warn";if(x.k==="data")return"info";return"mut"}
+function feed(r,f){const acts=r.activity.map(x=>({...x,type:"a"})),notes=(r.notes||[]).map(n=>({...n,type:"n"}));let all=[...notes,...acts].sort((a,b)=>wDate(b.w)-wDate(a.w));
+ if(f==="note")all=all.filter(x=>x.type==="n");else if(f&&f!=="all")all=all.filter(x=>x.type==="a"&&x.k===f);return all}
+function noteCard(n,compact){const own=n.by==="Sabine Müller"&&st.view==="uh",ed=st.nedit===n.id;
+ return`<div class="notecard ${n.pinned?"pin":""}"><div class="nh"><span class="av">${n.by.split(" ").map(x=>x[0]).join("").slice(0,2)}</span><b style="font-weight:500">${n.by}</b><span class="sub">${n.w}${n.edited?" · edited":""}</span>${n.pinned?pill(I("pin","s")+"Pinned"):""}${!compact&&st.view==="uh"?`<span class="na"><button class="btn sm ghost" data-npin="${n.id}">${n.pinned?"Unpin":"Pin"}</button>${own?`<button class="btn icon ghost" style="height:28px;width:28px" data-nedit="${n.id}" aria-label="Edit note">${I("pencil","s")}</button><button class="btn icon ghost" style="height:28px;width:28px" data-ndel="${n.id}" aria-label="Delete note">${I("trash","s")}</button>`:""}</span>`:""}</div>
+ ${ed?`<textarea id="nE" aria-label="Edit note">${n.text}</textarea><div class="row" style="justify-content:flex-end"><button class="btn sm" data-ncancel>Cancel</button><button class="btn sm pri" data-nsave="${n.id}">Save</button></div>`:`<p>${n.text}</p>`}</div>`}
+function docLink(x){const r=rel(),t=(x.e+" "+(x.d||"")).toLowerCase();const i=r.docs.findIndex(dd=>t.includes(dd.name.toLowerCase().split(" certificate")[0].toLowerCase()));return i>=0&&isP()?`<button class="btn sm ghost" style="padding:0;height:auto;margin-top:2px;color:var(--muted-foreground)" data-doc="${i}">${I("file","s")}Open document</button>`:""}
+function timeline(items,grouped){if(!items.length)return`<div class="empty">Nothing here yet.</div>`;let last="",h="";
+ for(const x of items){if(grouped){const g=grp(x.w);if(g!==last){h+=`<li class="tg">${g}</li>`;last=g}}
+  h+=x.type==="n"?`<li class="ti"><span class="nm">${I("note","s")}</span>${noteCard(x,!grouped)}</li>`:`<li class="ti"><span class="dot ${tone(x)}"></span><div><div>${x.e}</div><div class="sub">${x.w} · ${x.who}${x.d?" · "+x.d:""}</div>${docLink(x)}</div></li>`}
+ return`<ol class="tline" data-c="Activity timeline">${h}</ol>`}
+function actList(a){return timeline(a.map(x=>({...x,type:x.type||"a"})),false)}
+
+function company(){
+ const d=st.d,b=br(),ed=!isP()?`<button class="btn sm" data-act="edit">Edit</button>`:"";
+ const src=`<div class="src">${pill("Maintained by supplier")} Confirmed by Laura Heinz on ${d.confirmed}</div>`;
+ const req=isP()?`<button class="btn sm" data-act="request" data-c="CardAction">${I("refresh","s")}Request update</button>`:"";
+ const legal=`<section data-c="Card" class="card"><h2>Company${N(8)} ${ed}${req}</h2><dl data-c="FactList">${field("Company name","legalName",{req:1})}${field("Legal form","legalForm",{req:1})}${field("Industry","industry")}${field("VAT ID","vat")}${field("Tax number","tax")}${field("Commercial register","register")}${(!val("vat").v&&!val("tax").v&&!val("register").v)?`<dt></dt><dd class="miss">At least one of VAT ID, tax number or register is required</dd>`:""}${field("Short description","desc")}</dl>${src}</section>`;
+ const addr=`<section data-c="Card" class="card"><h2>Address & company contact ${ed}</h2><dl data-c="FactList">${field("Address",[b.street,[b.zip,b.city].join(" "),b.country].filter(Boolean).join(", "),{req:1})}${field("Phone","phone",{req:1})}${field("E-mail","email",{req:1})}${field("Mobile","mobile")}${field("Website","website")}${field("Correspondence language","lang")}${field("Billing address","billing")}</dl><div class="src">Company channels, not a person. Personal contacts are listed below.</div></section>`;
+ const bank=`<section data-c="Card" class="card full"><h2>Bank accounts${N(9)} ${!isP()?`<button class="btn sm" data-act="edit">Change bank account</button>`:""}</h2><table class="stack" data-c="Table"><thead><tr><th>Purpose</th><th>Account holder</th><th>IBAN</th><th>Bank</th><th>Valid</th><th>Status</th></tr></thead><tbody>${d.bank.map(x=>`<tr><td>${x.purpose}</td><td>${x.holder}</td><td>${x.iban}</td><td>${x.bank||"—"}</td><td>${x.from}${x.until?" – "+x.until:" – open"}</td><td>${x.status==="Pending"?`${pill(`Waiting for approval · ${x.approvals} of 2`,"warn")}${isP()&&st.view==="uh"&&x.approvals>0?` <button class="btn sm" data-act="approve">Approve</button>`:""}`:badge(x.status)}</td></tr>`).join("")}</tbody></table>${!b.hq?`<div class="src">Bank accounts are kept at head office and apply to all branches.</div>`:""}${!isP()?`<div class="src">Changes take effect after the principal approves them (four-eyes).</div>`:""}</section>`;
+ const cs=d.contacts.filter(c=>c.b===st.branch),areas=[...new Set(cs.map(c=>c.area))];
+ const contacts=`<section data-c="Card" class="card full"><h2>Contacts · ${cs.length} ${!isP()?`<button class="btn sm" data-act="edit">Add contact</button>`:""}</h2>${cs.length?`<table class="stack" data-c="Table"><thead><tr><th>Name</th><th>Function</th><th>Phone</th><th>E-mail</th><th></th></tr></thead><tbody>${areas.map(a=>`<tr><td colspan="5" class="area">${a}</td></tr>${cs.filter(c=>c.area===a).map(c=>`<tr><td>${c.name} ${c.primary?pill("Primary","info"):""}</td><td>${c.fn}</td><td>${c.phone}${c.ext?` · ext. ${c.ext}`:""}</td><td>${c.email}</td><td>${c.login?pill("Has login"):""}</td></tr>`).join("")}`).join("")}</tbody></table>`:`<div class="miss">At least one contact is required for this branch.</div>`}</section>`;
+ const branches=d.branches.length>1?`<section data-c="Card" class="card full"><h2>Branches · ${d.branches.length}</h2><table class="stack" data-c="Table"><thead><tr><th>Branch</th><th>Address</th><th>Phone</th><th>Onboarding</th><th></th></tr></thead><tbody>${d.branches.map(x=>`<tr><td>${x.name}${x.hq?" "+pill("HQ"):""}</td><td>${x.street}, ${x.zip} ${x.city}</td><td>${x.phone}</td><td>${badge(x.onboarding)}</td><td>${x.id===st.branch?pill("Viewing"):`<button class="btn sm" data-br="${x.id}">Open</button>`}</td></tr>`).join("")}</tbody></table></section>`:"";
+ const note=!b.hq?`<div data-c="Alert" class="banner mut full" style="margin:0"><p>Viewing branch <b>${b.name}</b>. Grey values are inherited from head office until the branch overrides them.</p></div>`:"";
+ return`<div class="grid">${note}${legal}${addr}${bank}${contacts}${branches}</div>`}
+
+function services(){
+ const d=st.d,b=br(),mp=st.view==="nw"?"nw":"uh";
+ const sv=d.services.filter(x=>x.b===st.branch&&(isP()?x.mp===mp:true));
+ const tr=val("travel").v,inhT=val("travel").inh;
+ return`<div class="grid"><section data-c="Card" class="card full"><h2>Services ${isP()?"in the "+rel().short+" marketplace":"in all marketplaces"}${N(11)}</h2>${sv.length?`<table class="stack" data-c="Table"><thead><tr>${!isP()?"<th>Marketplace</th>":""}<th>Category</th><th>Service</th><th>Pricing</th><th>Price</th><th>Available</th></tr></thead><tbody>${sv.map(x=>`<tr>${!isP()?`<td>${x.mp==="uh"?"Urban Habitat":"Nordwohn AG"}</td>`:""}<td>${x.cat}</td><td>${x.svc}</td><td>${x.pricing||"—"}</td><td>${x.price||"—"}</td><td>${x.av?"Yes":"No"}</td></tr>`).join("")}</tbody></table>`:`<div class="miss">At least one service is required.</div>`}</section>
+ <section data-c="Card" class="card"><h2>Coverage & availability</h2><dl data-c="FactList">${field("Servicing regions",(d.regions[st.branch]||[]).join("<br>"),{req:1})}${field("Service languages",(d.languages[st.branch]||[]).join("<br>"))}${field("Available",b.available==null?null:b.available?"Yes":"No (set by supplier)")}${field("24/7 reachable",b.h24==null?null:b.h24?"Yes":"No")}${field("Business hours","hours")}</dl></section>
+ ${tr?`<section data-c="Card" class="card"><h2>Travel flat rates</h2><dl class="${inhT?"inh":""}"><dt>&lt; 10 km</dt><dd>${tr[0]} €</dd><dt>10–50 km</dt><dd>${tr[1]} €</dd><dt>&gt; 50 km</dt><dd>${tr[2]} €</dd></dl></section>`:""}
+ ${d.certs.filter(c=>c.b===st.branch).length?`<section data-c="Card" class="card"><h2>Certificates</h2><div class="list">${d.certs.filter(c=>c.b===st.branch).map(c=>`<div><div>${c.name}<div class="sub">valid until ${c.until}</div></div>${badge(c.status)}</div>`).join("")}</div></section>`:""}</div>`}
+
+function compliance(){
+ const r=rel();
+ return`<div class="grid"><section data-c="Card" class="card full"><h2>Required documents · ${r.short} requirements${N(12)}${N(17)}</h2><table class="stack" data-c="Table"><thead><tr><th>Document</th><th>Category</th><th>Valid until</th><th>Check</th><th>Status</th><th></th></tr></thead><tbody>${r.docs.map((x,i)=>`<tr class="click" tabindex="0" data-doc="${i}"><td>${I("file","s")} ${x.name}</td><td>${x.cat}</td><td>${x.until||"—"}</td><td>${x.check}</td><td>${badge(x.status)}</td><td class="sub">${I("chev","s")}</td></tr>`).join("")}</tbody></table></section>
+ <section data-c="Card" class="card full"><h2>Contracts & single price agreements</h2>${r.contracts.length?`<table class="stack" data-c="Table"><thead><tr><th>Number</th><th>Type</th><th>Title</th><th>Valid</th><th>Status</th></tr></thead><tbody>${r.contracts.map(c=>`<tr><td>${c.no}</td><td>${c.type}</td><td>${c.title}</td><td>${c.from} – ${c.until}</td><td>${badge(c.status)}</td></tr>`).join("")}</tbody></table>`:`<div class="empty">No contracts yet.</div>`}</section>
+ ${r.consents.length?`<section data-c="Card" class="card full"><h2>Consents</h2><div class="list">${r.consents.map(c=>`<div><div>${c[0]}</div><div class="sub">${c[1]} · ${c[2]}</div></div>`).join("")}</div></section>`:""}</div>`}
+
+function internal(){
+ const r=rel(),own=st.view==="uh";
+ const cls=[["Segmentation",r.segmentation],["Premium",r.premium==null?null:r.premium?"Yes":"No"],["ID no. 2",r.id2],["Team code",r.teamCode],["ERP sync",r.erp]].filter(x=>x[1]);
+ return`<div data-c="Alert" class="banner mut" style="margin:0 0 14px"><p>${I("lock")} Only visible to ${r.principal}. Never shown to the supplier or to other principals.${N(13)}</p></div><div class="grid">
+ <section data-c="Card" class="card full"><h2>Group companies · ${r.groups.length}${N(14)}</h2>${r.groups.length?`<table class="stack" data-c="Table"><thead><tr><th>Group company</th><th>ERP</th><th>Role</th><th>Creditor no.</th><th>Debtor no.</th><th>Status</th><th></th></tr></thead><tbody>${r.groups.map((g,i)=>{const sup=r.status==="Blocked"||r.status==="Inactive";return`<tr><td>${g.co}</td><td>${g.erp}</td><td>${g.role}</td><td>${g.cred||"—"}</td><td>${g.deb||"—"}</td><td>${sup?pill(r.status+" · supplier level",stChip(r.status)):badge(g.status)}${g.reason&&!sup?`<div class="sub">${g.reason} · since ${g.since}</div>`:""}</td><td>${own&&!sup?(g.status==="Blocked"?`<button class="btn sm" data-act="unblockco" data-i="${i}">Unblock</button>`:`<button class="btn sm dan" data-act="blockco" data-i="${i}">Block</button>`):""}</td></tr>`}).join("")}</tbody></table>`:`<div class="empty">Group companies are set up when the prospect is approved.</div>`}</section>
+ <section data-c="Card" class="card"><h2>Classification</h2>${cls.length?`<dl data-c="FactList">${cls.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`:`<div class="empty">Nothing set.</div>`}</section>
+ <section data-c="Card" class="card"><h2>Principal-defined fields</h2>${r.fields.length?`<dl data-c="FactList">${r.fields.map(f=>`<dt>${f[0]}</dt><dd>${f[1]}<div class="sub">${f[2]}</div></dd>`).join("")}</dl>`:`<div class="empty">No fields defined.</div>`}</section>
+ <section data-c="Card" class="card"><h2>Internal documents</h2>${r.internalDocs.length?`<div class="list">${r.internalDocs.map(x=>`<div><span class="row">${I("file","s")} ${x}</span></div>`).join("")}</div>`:`<div class="empty">None.</div>`}</section>
+ ${r.sepa.length||r.rented.length?`<section data-c="Card" class="card full"><h2>Debtor data</h2>${r.sepa.map(s=>`<div class="list"><div><div>SEPA mandate ${s.ref}<div class="sub">${s.co} · since ${s.since}</div></div>${badge(s.status)}</div></div>`).join("")}${r.rented.length?`<div class="later"><div class="area">Rented objects · later (nice-to-have)</div>${r.rented.map(x=>`<div class="sub">${x.ref} · ${x.obj}</div>`).join("")}</div>`:""}</section>`:""}</div>`}
+
+function activity(){const r=rel(),f=st.af||"all",items=feed(r,f);
+ const comp=st.view==="uh"?`<div class="composer" data-c="Textarea + Button"><label for="nT" class="row" style="justify-content:space-between;font-weight:500">Add internal note <span class="chip lock">${I("lock","s")}Only visible to ${r.short}</span></label><textarea id="nT" rows="2"></textarea><div class="cf"><label class="radio" style="font-size:13px"><input type="checkbox" id="nP"> Pin to the top of the profile</label><button class="btn pri sm" id="nAdd" data-addnote style="margin-left:auto" disabled>Add note</button></div></div>`:"";
+ const pins=(r.notes||[]).filter(n=>n.pinned);
+ return`<section data-c="Card" class="card">${comp}${pins.length&&f==="all"?`<h5 style="margin:0 0 8px;font-size:13px;font-weight:500;color:var(--muted-foreground)">Pinned</h5><div style="display:grid;gap:8px;margin-bottom:18px">${pins.map(n=>noteCard(n,false)).join("")}</div>`:""}
+ <div class="filt" role="group" aria-label="Filter" data-c="ToggleGroup">${[["all","All"],["note","Notes"],["status","Status"],["doc","Documents"],["data","Data changes"]].map(([k,l])=>`<button aria-pressed="${f===k}" data-af="${k}">${l}</button>`).join("")}</div>${N(18)}
+ ${timeline(f==="all"?items.filter(x=>!(x.type==="n"&&x.pinned)):items,true)}</section>`}
+
+function documents(){const r=st.d.rel.uh;return`<div class="grid"><section data-c="Card" class="card full"><h2>Documents requested by Urban Habitat <button class="btn sm">Upload</button></h2><table class="stack" data-c="Table"><thead><tr><th>Document</th><th>Valid until</th><th>Status</th></tr></thead><tbody>${r.docs.map(x=>`<tr><td>${x.name}</td><td>${x.until||"—"}</td><td>${badge(x.status==="Declined"?"Declined":x.status)}</td></tr>`).join("")}</tbody></table><div class="src">The check result and reviewer notes for declined documents are shown in the request, not here.</div></section></div>`}
+
+function principals(){const d=st.d,u=d.rel.uh,n=d.rel.nw;const row=(r,stage)=>`<div><div><b>${r.principal}</b><div class="sub">${stage}</div></div><button class="btn sm">Open requests</button></div>`;
+ return`<section data-c="Card" class="card"><h2>Principals you work with${N(15)}</h2><div class="list">${row(u,d.stage==="Prospect"?"Onboarding in progress":"Supplier")}${d.stage==="Prospect"?"":row(n,"Supplier")}</div><div class="src">Status, reasons, numbers and notes of each principal stay with that principal.</div></section>`}
+
+const NOTES={
+ 1:"One answer first: can we order from this supplier right now? Combines relation status, per group company blocks, inactivity and onboarding into one line. Reasons below, issues in one line after.",
+ 2:"Relation data (role, business partner no., owner) is principal-internal. It sits in the header because it is needed on every visit, marked with the lock.",
+ 3:"Branch switcher only appears with more than one associate. It changes Company and Services. Compliance, Internal and Activity belong to the whole supplier.",
+ 4:"Tabs split monitoring (Overview) from lookup (Company, Services, Compliance, Internal). Overview is exception-driven and short when all is fine.",
+ 5:"Block and Unblock always need a reason and are logged in Activity. Automatic blocks cannot be lifted by hand; they lift when the cause is fixed.",
+ 6:"Owner is always a person, grouped by team in the picker. There is no option to assign a team (LYNK-115).",
+ 7:"Open tickets for this supplier, with the action in place. Empty state is explicit, not a blank card.",
+ 8:"Supplier-maintained data shows who confirmed it and when. The principal requests updates instead of editing (LYNK-30, LYNK-32).",
+ 9:"Bank accounts with validity and four-eyes status in one row. Corner case: the old payout account expired yesterday and the new one is not approved yet.",
+ 10:"Supplier view: same shared data, no internal data. Edit lives on each section; bank changes need principal approval.",
+ 11:"Principal sees services and prices of its own marketplace only. The supplier sees all marketplaces.",
+ 12:"Documents and contracts are relation data: each principal sets its own requirements. Compare Urban Habitat and Nordwohn.",
+ 13:"Data sovereignty (LYNK-105): switch to Nordwohn to see the same supplier with a different status, numbers, owner and notes.",
+ 14:"Group companies mirror SAP company codes: role, creditor and debtor number and status per company. Blocking one company does not block the others.",
+ 15:"Open question for PO: does the supplier see that a principal blocked them, and with which reason?",
+18:"One timeline for system events and internal notes, newest first, grouped by month. Dot colour follows the status tokens: red blocked/expired, amber requests and reminders, green resolved/approved, blue data changes, grey system. Notes: author edits and deletes own notes (logged), anyone pins. Pinned notes also show under the header.",
+ 16:"The whole row opens the ticket in a side panel (existing TicketDrawer, shadcn Sheet). The profile stays visible; another row swaps the panel. Quick actions (Remind, Approve) run directly; Renew opens the panel. Same pattern as the Dashboard.",
+ 17:"Each document opens a full-screen review lightbox in the same tab: preview, facts, history and the decision. Approve, Request update (reason shared with the supplier) or Reject (final). Document x of y with auto-advance, like onboarding. Open in new tab is secondary, for reading and printing."};
+
+const NEEDS=["In review","Expiring","Declined","Expired","Missing"];
+function tref(t){const r=rel();if(/Framework Contract|FWK/.test(t.t))return{k:"contract",c:r.contracts.find(c=>t.t.includes(c.no))};if(/IBAN/.test(t.t))return{k:"bank"};if(/Onboarding/.test(t.t))return{k:"onb"};const di=r.docs.findIndex(x=>t.t.toLowerCase().startsWith(x.name.toLowerCase().split(" certificate")[0].toLowerCase()));return di>=0?{k:"doc",i:di}:{k:"none"}}
+function meta(x){return{file:x.name.replace(/[^A-Za-z0-9]+/g,"_")+".pdf",by:x.status==="Missing"?"—":"Laura Heinz",at:x.from||(x.status==="Missing"?"—":"12 Mar 2026"),req:`Required by ${rel().short} for all suppliers in Construction`,
+ hist:x.hist||(x.status==="Missing"?[["20 Nov 2026","Requested from supplier"]]:[["12 Mar 2026","Uploaded by Laura Heinz"],...(x.status==="Approved"?[["14 Mar 2026","Approved by Sabine Müller"]]:[]),...(x.status==="Declined"?[["02 Oct 2026","Declined by Sabine Müller · signature missing"]]:[]),...(x.status==="Expiring"?[["01 Dec 2026","Reminder sent automatically"]]:[]),...(x.fourEyes?[["28 Nov 2026","First approval by Jonas Becker"]]:[])])}}
+function ticketPanel(){const r=rel(),t=r.tickets[st.tk];if(!t)return"";const ref=tref(t);let obj="";
+ if(ref.k==="contract"&&ref.c){const c=ref.c;obj=`<div class="obj"><div class="row" style="justify-content:space-between"><b>${c.no}</b>${badge(c.status)}</div><dl><dt>Type</dt><dd>${c.type}</dd><dt>Title</dt><dd>${c.title}</dd><dt>Valid</dt><dd>${c.from} – ${c.until}</dd></dl><div class="row"><button class="btn sm" data-tab="compliance" data-closetk>Open in Compliance</button></div></div>`}
+ if(ref.k==="bank"){const b=st.d.bank.filter(x=>x.purpose==="Payout");obj=`<div class="obj"><b>Payout account change</b>${b.map(x=>`<div class="row" style="justify-content:space-between"><span>${x.bank}<div class="sub">${x.iban} · ${x.from}${x.until?" – "+x.until:" – open"}</div></span>${x.status==="Pending"?pill(`Waiting · ${x.approvals} of 2`,"warn"):badge(x.status)}</div>`).join("")}<div class="sub">First approval by Jonas Becker on 28 Nov 2026. Second approval must come from another person.</div></div>`}
+ if(ref.k==="doc"){const x=r.docs[ref.i];obj=`<div class="obj"><div class="row" style="justify-content:space-between"><span class="row">${I("file","s")}<b>${x.name}</b></span>${badge(x.status)}</div><dl><dt>Category</dt><dd>${x.cat}</dd><dt>Valid until</dt><dd>${x.until||"—"}</dd><dt>Check</dt><dd>${x.check}</dd></dl><div class="row"><button class="btn sm pri" data-doc="${ref.i}">Open document</button></div></div>`}
+ if(ref.k==="onb")obj=`<div class="obj"><b>Onboarding application</b><div class="sub">5 of 9 steps completed · documents waiting for review</div><div class="row"><button class="btn sm pri" data-act="review">Open review</button></div></div>`;
+ const primary=ref.k==="doc"?`<button class="btn pri" data-doc="${ref.i}">Open document</button>`:ref.k==="bank"?`<button class="btn ok" data-ta="${st.tk}">${I("check","s")}Approve (second approval)</button>`:ref.k==="contract"?`<button class="btn pri" data-act="renew">Renew…</button>`:"";
+ return`<aside class="sheet" role="dialog" aria-label="Ticket details" data-c="TicketDrawer · Sheet"><div class="sh-h"><div class="row" style="justify-content:space-between"><span class="row">${prc(t.p)}<span class="sub">Ticket · ${rel().short}</span></span><button class="btn icon ghost" data-closetk aria-label="Close">${I("x")}</button></div><b style="font-size:17px">${t.t}</b></div>
+ <div class="sh-b"><dl data-c="FactList"><dt>Supplier</dt><dd>${st.d.name}</dd><dt>Assigned to</dt><dd class="row"><span class="av">${t.who.split(" ").map(x=>x[0]).join("")}</span>${t.who}</dd><dt>Created</dt><dd>${t.age||"3 days ago"}</dd></dl><div><h5>Linked object</h5>${obj||`<div class="empty">No linked object.</div>`}</div>
+ <div><h5>History</h5><div class="tl"><div><i></i><span>Ticket created automatically<div class="sub">${t.age||"3 days ago"} · System</div></span></div><div><i></i><span>Assigned to ${t.who}<div class="sub">${t.age||"3 days ago"} · System</div></span></div></div></div></div>
+ <div class="sh-f"><button class="btn" data-act="owner">Reassign</button>${primary}</div></aside>`}
+function lightbox(){const r=rel(),docs=r.docs,i=st.lb.i,x=docs[i];if(!x)return"";const m=meta(x),mode=st.lb.mode,need=docs.filter(d=>NEEDS.includes(d.status)).length;
+ const prev=x.status==="Missing"?`<div class="empty" style="width:min(560px,100%);background:var(--background)">${I("file")}<p>No file uploaded yet.</p><button class="btn sm pri" data-lbact="upload">Request upload</button></div>`:`<div class="paper" aria-label="Document preview"><span style="color:#78716c">${m.file}</span><b>${x.name}</b><span>BauParts GmbH · Industriestraße 44, 80807 München</span>${Array.from({length:14},(_,k)=>`<div class="ln" style="width:${[96,88,92,70,95,84,60,90,93,76,88,50,80,40][k]}%"></div>`).join("")}<span style="margin-top:14px">Valid until: ${x.until||"—"}</span></div>`;
+ const conseq=x.status==="Expired"?`<div class="banner bad" style="margin:0"><p>${I("alert","s")}<span>Expired on ${x.until}. ${/liability/i.test(x.name)?"The supplier is blocked automatically until a valid document is approved.":"Requirement not met; counts against compliance."}</span></p></div>`:"";
+ const reasonsU=["Document expired","Wrong document type","Unreadable or incomplete","Data does not match company data","Missing signature or stamp","Other"],reasonsR=["Forged or manipulated","Issued to another company","Not accepted under our policy","Other"];
+ let bar;
+ if(mode==="req"||mode==="rej"||mode==="upload"){const rr=mode==="rej"?reasonsR:reasonsU;bar=`<b>${mode==="rej"?"Reject document":mode==="upload"?"Request upload":"Request update"}</b>${mode!=="upload"?`<label>Reason <span class="req">*</span><select id="lbR" autofocus><option value="">Select a reason</option>${rr.map(o=>`<option>${o}</option>`).join("")}</select></label>`:""}<label>${mode==="rej"?"Comment":"Message to the supplier"}${mode==="upload"?"":""}<textarea id="lbC" rows="2"></textarea></label>${mode!=="rej"?`<label>Due date (optional)<input type="date" id="lbD"></label>`:`<p class="sub" style="margin:0">Final. The supplier cannot resubmit this file and is informed with the reason.</p>`}<div class="row" style="justify-content:flex-end"><button class="btn" data-lbmode="">Cancel</button><button class="btn ${mode==="rej"?"solid-dan":"pri"}" id="lbOk" data-lbok="${mode}" ${mode==="upload"?"":"disabled"}>${mode==="rej"?"Reject":"Send request"}</button></div>`}
+ else if(x.status==="Approved")bar=`<div class="row" style="justify-content:space-between"><span class="sub">${I("check","s")} Approved. No decision needed.</span><button class="btn" data-lbmode="req">${I("refresh","s")}Request update</button></div>`;
+ else if(x.status==="Missing")bar=`<div class="row" style="justify-content:flex-end"><button class="btn pri" data-lbmode="upload">Request upload</button></div>`;
+ else if(["Update requested","Upload requested","Rejected"].includes(x.status))bar=`<span class="sub">${x.status}. Waiting for the supplier.</span>`;
+ else bar=`<div class="row" style="justify-content:space-between"><button class="btn dan" data-lbmode="rej">Reject</button><span class="row"><button class="btn" data-lbmode="req">Request update</button><button class="btn ok" data-lbok="approve">${I("check","s")}${x.fourEyes?`Approve · ${(x.approvals||0)+1} of 2`:"Approve"}</button></span></div>`;
+ return`<div class="lbx" data-lbclose><div class="lbin" role="dialog" aria-modal="true" aria-label="Document review" data-c="Document review · full-screen Dialog (consolidates 3 preview modals)"><div class="lbh"><b>${x.name}</b>${badge(x.status)}<span class="sub">Document ${i+1} of ${docs.length} · ${need} need review</span><span style="margin-left:auto" class="row"><button class="btn icon" data-lbnav="-1" aria-label="Previous document">${I("chevl")}</button><button class="btn icon" data-lbnav="1" aria-label="Next document">${I("chev")}</button><button class="btn" data-act="newtab" ${x.status==="Missing"?"disabled":""}>${I("ext","s")}Open in new tab</button><button class="btn icon ghost" data-lbclose aria-label="Close">${I("x")}</button></span></div>
+ <div class="lbbody"><div class="lbprev">${prev}</div><div class="lbp"><div class="sc">${conseq}${st.lb.msg?`<div class="banner info" style="margin:0"><p>${I("check","s")}<span>${st.lb.msg}</span></p></div>`:""}<div><h5>Details</h5><dl data-c="FactList"><dt>Category</dt><dd>${x.cat}</dd><dt>Valid until</dt><dd>${x.until||"—"}</dd><dt>File</dt><dd>${m.file}</dd><dt>Uploaded</dt><dd>${m.by} · ${m.at}</dd><dt>Check result</dt><dd>${x.check}</dd><dt>Requirement</dt><dd>${m.req}</dd></dl></div>
+ <div><h5>History</h5><div class="tl">${m.hist.slice().reverse().map(h=>`<div><i></i><span>${h[1]}<div class="sub">${h[0]}</div></span></div>`).join("")}</div></div></div><div class="bar" data-c="sticky decision bar">${bar}</div></div></div></div></div>`}
+function lbDecide(kind){const r=rel(),x=r.docs[st.lb.i],R_=$("#lbR")?.value,C=$("#lbC")?.value;x.hist=meta(x).hist;let msg;
+ if(kind==="approve"){if(x.fourEyes&&(x.approvals||0)<1){x.approvals=1;x.check="First approval by Sabine Müller";x.hist.push(["Today","First approval by Sabine Müller"]);msg=`${x.name}: first approval saved, waiting for a second person.`}
+  else{x.status="Approved";x.check=x.fourEyes?"Four-eyes approval complete":"Manual review passed";x.hist.push(["Today","Approved by Sabine Müller"+(x.fourEyes?" (second approval)":"")]);msg=`${x.name} approved.`;
+   if(x.fourEyes){const b=st.d.bank.find(b=>b.status==="Pending");if(b){b.status="Approved";b.approvals=2}}}}
+ if(kind==="req"){x.status="Update requested";x.check="Requested: "+R_;x.hist.push(["Today","Update requested by Sabine Müller · "+R_+(C?" · “"+C+"”":"")]);msg=`Update requested for ${x.name}. The supplier got a task.`}
+ if(kind==="upload"){x.status="Upload requested";x.check="Requested from supplier";x.hist.push(["Today","Upload requested by Sabine Müller"]);msg=`Upload requested for ${x.name}.`}
+ if(kind==="rej"){x.status="Rejected";x.check="Rejected: "+R_;x.hist.push(["Today","Rejected by Sabine Müller · "+R_]);msg=`${x.name} rejected.`}
+ r.activity.unshift({w:today,who:"Sabine Müller",e:msg.replace(/\.$/,""),d:R_||"",k:"doc"});
+ const key=x.name.toLowerCase().split(" certificate")[0];r.tickets=r.tickets.filter(t=>!(t.t.toLowerCase().startsWith(key)||(x.fourEyes&&x.status==="Approved"&&/IBAN/.test(t.t))));st.tk=null;
+ const n=r.docs.length;let j=-1;for(let k=1;k<=n;k++){const c=(st.lb.i+k)%n;if(NEEDS.includes(r.docs[c].status)){j=c;break}}
+ st.lb={i:j>=0?j:st.lb.i,mode:null,msg:msg+(j>=0?` Next: ${r.docs[j].name}.`:" All documents are reviewed.")};render()}
+function render(){
+ const v=st.view,a=$("#app");
+ $("#views").innerHTML=VIEWS.map(([k,l])=>`<button aria-pressed="${v===k}" data-view="${k}">${l}</button>`).join("");
+ $("#scenDesc").innerHTML=`<b>${SCEN[st.scen].t}.</b> ${SCEN[st.scen].d}${v==="nw"?" In the Nordwohn view the scenario only changes shared supplier data; Nordwohn's own relation stays as is.":""}`;
+ if(!st.d.branches.some(b=>b.id===st.branch))st.branch=st.d.branches[0].id;
+ const body={overview,company,services,compliance,internal,activity,documents,principals};
+ if(v==="nw"&&!st.d.rel.nw){a.innerHTML=`<div class="crumb">Suppliers</div><section data-c="Card" class="card"><div class="empty">BauParts GmbH has no relationship with Nordwohn AG. Nordwohn cannot find or open this profile, not even the shared company data. ${N(13)}</div></section>`;$("#wrap").classList.toggle("withnotes",st.notes);$("#notesList").innerHTML=`<li><span class="n">13</span><span>${NOTES[13]}</span></li>`;$("#dlg").innerHTML="";return}
+ a.innerHTML=header()+tabs()+`<div role="tabpanel">${body[st.tab]()}</div>`;
+ $("#wrap").classList.toggle("withnotes",st.notes);
+ const used=[...new Set([...a.querySelectorAll(".n")].map(x=>+x.dataset.n))].sort((x,y)=>x-y);
+ $("#notesList").innerHTML=used.length?used.map(k=>`<li class="${st.hl===k?"hl":""}"><span class="n">${k}</span><span>${NOTES[k]}</span></li>`).join(""):"<li>No notes on this tab.</li>";
+if(st.toast){const tt=st.toast;st.toast=null;setTimeout(()=>{const el=document.createElement("div");el.className="card";el.setAttribute("role","status");el.style.cssText="position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:70;padding:10px 16px";el.textContent=tt;document.body.appendChild(el);setTimeout(()=>el.remove(),2200)},0)}
+ $("#dlg").innerHTML=(st.tk!=null&&isP()?ticketPanel():"")+(st.lb&&isP()?lightbox():"")+(st.dlg?dialog():"");
+ const f=$("#dlg [autofocus]");if(f)f.focus();else if(st.lb&&!st.dlg)$(".lbin")?.focus?.();
+}
+
+function dialog(){const r=rel(),k=st.dlg.k;let body="",ok="Confirm",dis=true;
+ if(k==="delnote")return`<div class="ov" data-close><div class="dlg" role="alertdialog" aria-modal="true" aria-label="Delete note" data-c="AlertDialog"><h4>Delete this note?</h4><p class="sub" style="margin:0">It is removed for everyone at ${r.short}. The deletion is recorded in the activity history.</p><div class="row" style="justify-content:flex-end"><button class="btn" data-close autofocus>Cancel</button><button class="btn solid-dan" data-ndelok="${st.dlg.id}">Delete</button></div></div></div>`;
+ const reasons=["Quality issues","Compliance violation","Payment or fraud suspicion","Contract breach","Other"];
+ if(k==="block"||k==="blockco"){const co=k==="blockco";const sel=st.dlg.i;
+  body=`<p class="sub" style="margin:0">${co?"Blocks new orders for one group company. Other companies are not affected.":"Blocks new orders for all group companies. Open orders are not cancelled."}</p>
+  ${co?`<label>Group company <span class="req">*</span><select id="fCo">${r.groups.map((g,i)=>`<option value="${i}" ${+sel===i?"selected":""} ${g.status!=="Active"?"disabled":""}>${g.co}</option>`).join("")}</select></label>`:""}
+  <label>Reason <span class="req">*</span><select id="fR" autofocus><option value="">Select a reason</option>${reasons.map(x=>`<option>${x}</option>`).join("")}</select></label>
+  <label>Comment<textarea id="fC" rows="2"></textarea></label>
+  <label>Blocked until (optional)<input type="date" id="fU"></label>`;ok=co?"Block for this company":"Block supplier"}
+ if(k==="unblock"||k==="unblockco"){body=`<label>Reason for unblocking <span class="req">*</span><select id="fR" autofocus><option value="">Select a reason</option><option>Issue resolved</option><option>Blocked by mistake</option><option>Other</option></select></label><label>Comment<textarea id="fC" rows="2"></textarea></label>`;ok="Unblock"}
+ if(k==="inactive"){body=`<label>Inactive until <span class="req">*</span><input type="date" id="fU" autofocus></label><label>Reason <span class="req">*</span><select id="fR"><option value="">Select a reason</option><option>Company holidays</option><option>Capacity limit</option><option>Other</option></select></label><p class="sub" style="margin:0">Reactivates automatically on that date.</p>`;ok="Set inactive"}
+ if(k==="request"){body=`<p class="sub" style="margin:0">The supplier gets a task in their portal.</p>${["Company data","Address & company contact","Bank accounts","Contacts","Services & coverage"].map(x=>`<label class="radio"><input type="checkbox" class="fS"> ${x}</label>`).join("")}<label>Message<textarea id="fC" rows="2"></textarea></label>`;ok="Send request"}
+ if(k==="owner"){return`<div class="ov" data-close><div class="dlg" role="dialog" aria-modal="true" aria-label="Assign owner" data-c="AssigneePicker · Popover + Command"><input class="cmd" placeholder="Search people…" aria-label="Search people"><p class="sub" style="margin:0">Owner is a person. Teams only group the list.</p>${PEOPLE.map(([t,ps])=>`<div class="area">${t}</div>${ps.map(p=>`<button class="person" data-owner="${p}" data-team="${t}"><span class="row"><span class="av">${p.split(" ").map(x=>x[0]).join("").slice(0,2)}</span>${p}</span>${r.owner===p?pill("Current"):""}</button>`).join("")}`).join("")}<div class="row" style="justify-content:flex-end">${r.owner?`<button class="btn" data-owner="">Remove owner</button>`:""}<button class="btn" data-close>Cancel</button></div></div></div>`}
+ if(k==="info"){return`<div class="ov" data-close><div class="dlg" role="dialog" aria-modal="true"><h4>${st.dlg.t}</h4><p class="sub" style="margin:0">${st.dlg.b}</p><div class="row" style="justify-content:flex-end"><button class="btn pri" data-close autofocus>OK</button></div></div></div>`}
+ const title={block:"Block supplier",blockco:"Block for a group company",unblock:"Unblock supplier",unblockco:"Unblock group company",inactive:"Set inactive",request:"Request data update"}[k];
+ return`<div class="ov" data-close><form class="dlg" role="dialog" aria-modal="true" aria-label="${title}" id="dform" data-c="${k==="request"?"Dialog":"AlertDialog"}"><h4>${title}</h4>${body}<div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-close>Cancel</button><button class="btn ${k.startsWith("block")?"solid-dan":"pri"}" id="dOk" ${dis?"disabled":""}>${ok}</button></div></form></div>`}
+
+function validate(){const nb=$("#nAdd");if(nb)nb.disabled=!$("#nT").value.trim();const lo=$("#lbOk");if(lo&&$("#lbR"))lo.disabled=!$("#lbR").value;const ok=$("#dOk");if(!ok)return;const k=st.dlg.k;let v;
+ if(k==="request")v=[...document.querySelectorAll(".fS")].some(x=>x.checked);
+ else if(k==="inactive")v=$("#fU").value&&$("#fR").value;
+ else v=$("#fR")&&$("#fR").value;ok.disabled=!v}
+
+const today="Today, "+new Date().toTimeString().slice(0,5);
+function submit(){const r=rel(),k=st.dlg.k,R=$("#fR")?.value,C=$("#fC")?.value,U=$("#fU")?.value;
+ const fmt=x=>x?new Date(x).toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}):"";
+ const log=(e,d)=>r.activity.unshift({w:today,who:"Sabine Müller",e,d,k:"status"});
+ if(k==="block"){Object.assign(r,{status:"Blocked",reason:R,comment:C,by:"Sabine Müller",since:"01 Dec 2026",auto:false});log("Supplier blocked for all group companies",[R,C,U?"until "+fmt(U):""].filter(Boolean).join(" · "))}
+ if(k==="blockco"){const g=r.groups[+$("#fCo").value];Object.assign(g,{status:"Blocked",reason:R+(C?" · "+C:""),since:"01 Dec 2026"});log("Blocked for "+g.co,R)}
+ if(k==="unblock"){r.status="Approved";delete r.reason;delete r.comment;log("Supplier unblocked",[R,C].filter(Boolean).join(" · "))}
+ if(k==="unblockco"){const g=r.groups[st.dlg.i];g.status="Active";delete g.reason;log("Unblocked for "+g.co,R)}
+ if(k==="inactive"){Object.assign(r,{status:"Inactive",reason:R,until:fmt(U),by:"Sabine Müller",since:"01 Dec 2026"});log("Set inactive until "+fmt(U),R+" · reactivates automatically")}
+ if(k==="request"){r.activity.unshift({w:today,who:"Sabine Müller",e:"Data update requested",d:C||"",k:"data"})}
+ st.dlg=null;render()}
+
+document.addEventListener("click",e=>{const t=e.target.closest("button,[data-close],[data-tk],[data-doc],[data-lbclose]");if(!t)return;
+ if(t.dataset.lbclose!==undefined){if(e.target===t||t.tagName==="BUTTON"){const back=st.lb.i;st.lb=null;render();document.querySelector(`[data-doc="${back}"]`)?.focus();}return}
+ if(t.dataset.lbnav){const n=rel().docs.length;st.lb={i:(st.lb.i+ +t.dataset.lbnav+n)%n,mode:null};return render()}
+ if(t.dataset.lbmode!==undefined){st.lb.mode=t.dataset.lbmode||null;st.lb.msg=null;return render()}
+ if(t.dataset.lbok){return lbDecide(t.dataset.lbok)}
+ if(t.dataset.lbact==="upload"){st.lb.mode="upload";return render()}
+if(t.dataset.addnote!==undefined){const r=rel(),tx=$("#nT").value.trim();if(!tx)return;r.notes.unshift({id:"n"+Date.now(),text:tx,by:"Sabine Müller",w:today,pinned:$("#nP").checked});return render()}
+ if(t.dataset.npin){const n=rel().notes.find(n=>n.id===t.dataset.npin);n.pinned=!n.pinned;return render()}
+ if(t.dataset.nedit){st.nedit=t.dataset.nedit;render();$("#nE")?.focus();return}
+ if(t.dataset.ncancel!==undefined){st.nedit=null;return render()}
+ if(t.dataset.nsave){const n=rel().notes.find(n=>n.id===t.dataset.nsave),v=$("#nE").value.trim();if(v){n.text=v;n.edited=true}st.nedit=null;return render()}
+ if(t.dataset.ndel){st.dlg={k:"delnote",id:t.dataset.ndel};return render()}
+ if(t.dataset.ndelok){const r=rel();r.notes=r.notes.filter(n=>n.id!==t.dataset.ndelok);r.activity.unshift({w:today,who:"Sabine Müller",e:"Internal note deleted",d:"",k:"data"});st.dlg=null;return render()}
+ if(t.dataset.ta!==undefined){const r=rel(),tk=r.tickets[+t.dataset.ta],ref=tref(tk);
+  if(tk.a==="Remind"){r.activity.unshift({w:today,who:"Sabine Müller",e:"Reminder sent",d:tk.t.split(" — ")[0],k:"doc"});st.toast="Reminder sent to Laura Heinz.";return render()}
+  if(tk.a==="Approve"&&ref.k==="bank"){const b=st.d.bank.find(x=>x.status==="Pending");if(b){b.status="Approved";b.approvals=2}const bc=r.docs.find(d=>d.fourEyes);if(bc){bc.status="Approved";bc.check="Four-eyes approval complete"}r.tickets.splice(+t.dataset.ta,1);st.tk=null;r.activity.unshift({w:today,who:"Sabine Müller",e:"New payout account approved (second approval)",d:"",k:"data"});return render()}
+  if(tk.a==="Review"){st.dlg={k:"info",t:"Review application",b:"Opens the onboarding review (existing ProspectReview screen)."};return render()}
+  st.tk=+t.dataset.ta;return render()}
+ if(t.dataset.tk!==undefined){st.tk=+t.dataset.tk;return render()}
+ if(t.dataset.closetk!==undefined){const back=st.tk;st.tk=null;if(t.dataset.tab)st.tab=t.dataset.tab;render();document.querySelector(`[data-tk="${back}"]`)?.focus();return}
+ if(t.dataset.doc!==undefined&&!t.dataset.act){st.tk=null;st.lb={i:+t.dataset.doc,mode:null};return render()}
+ if(t.dataset.view){st.view=t.dataset.view;st.more=false;st.tk=null;st.lb=null;st.tab=st.view==="sup"?"company":"overview";return render()}
+ if(t.dataset.tab){st.tab=t.dataset.tab;st.more=false;st.tk=null;return render()}
+ if(t.dataset.br){st.branch=t.dataset.br;return render()}
+ if(t.dataset.af){st.af=t.dataset.af;return render()}
+ if(t.dataset.n){st.notes=true;$("#notesT").checked=true;st.hl=+t.dataset.n;render();return}
+ if("owner" in t.dataset){const r=rel();r.owner=t.dataset.owner||null;r.ownerTeam=t.dataset.team||null;r.activity.unshift({w:today,who:"Sabine Müller",e:t.dataset.owner?"Owner set to "+t.dataset.owner:"Owner removed",d:"",k:"data"});st.dlg=null;return render()}
+ if("close" in t.dataset&&(e.target===t||t.tagName==="BUTTON")){st.dlg=null;return render()}
+ const a=t.dataset.act;if(!a){if(st.more){st.more=false;render()}return}
+ if(a==="more"){st.more=!st.more;return render()}
+ st.more=false;
+ if(["block","blockco","unblock","unblockco","inactive","request","owner"].includes(a)){st.dlg={k:a,i:t.dataset.i};return render()}
+ if(a==="reactivate"){const r=rel();r.status="Approved";r.activity.unshift({w:today,who:"Sabine Müller",e:"Reactivated manually",d:"",k:"status"});return render()}
+ if(a==="approve"){const b=st.d.bank.find(x=>x.status==="Pending");b.status="Approved";b.approvals=2;rel().activity.unshift({w:today,who:"Sabine Müller",e:"New payout account approved (second approval)",d:b.bank,k:"data"});rel().tickets=rel().tickets.filter(x=>!x.t.startsWith("IBAN"));return render()}
+ const info={newtab:["Open in new tab","Opens the PDF in a new browser tab for reading, printing or side-by-side comparison. The decision stays in the lightbox."],renew:["Renew contract","Opens the renewal flow (existing RenewalReviewCard) with the contract prefilled."],chat:["Chat","Opens the chat dock with this relationship (existing behaviour)."],contact:["Contact","Shows company phone and e-mail plus the primary contact, with copy buttons."],review:["Review application","Opens the onboarding review (existing ProspectReview screen)."],edit:["Edit","Supplier edits this section in place. Sensitive fields (bank, legal data) create a change request for the principal."]}[a];
+ if(info){st.dlg={k:"info",t:info[0],b:info[1]};render()}});
+document.addEventListener("change",e=>{if(e.target.id==="brSel"){st.branch=e.target.value;render()}else validate()});
+document.addEventListener("input",validate);
+document.addEventListener("submit",e=>{e.preventDefault();submit()});
+document.addEventListener("keydown",e=>{
+ if(e.key==="Escape"){if(st.dlg){st.dlg=null;return render()}if(st.lb){const b=st.lb.i;st.lb=null;render();document.querySelector(`[data-doc="${b}"]`)?.focus();return}if(st.tk!=null){const b=st.tk;st.tk=null;render();document.querySelector(`[data-tk="${b}"]`)?.focus();return}}
+ if(st.lb&&!st.lb.mode&&(e.key==="ArrowRight"||e.key==="ArrowLeft")&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){const n=rel().docs.length;st.lb={i:(st.lb.i+(e.key==="ArrowRight"?1:-1)+n)%n,mode:null};return render()}
+ if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-tk],tr[data-doc]")){e.preventDefault();e.target.click()}});
+$("#scen").innerHTML=Object.entries(SCEN).map(([k,v],i)=>`<option value="${k}">${i+1}. ${v.t}</option>`).join("");
+$("#scen").addEventListener("change",e=>{st.scen=e.target.value;st.d=build(st.scen);st.more=false;st.tk=null;st.lb=null;render()});
+$("#reset").addEventListener("click",()=>{st.d=build(st.scen);st.tk=null;st.lb=null;render()});
+$("#compT").addEventListener("change",e=>document.body.classList.toggle("comp",e.target.checked));
+$("#notesT").addEventListener("change",e=>{st.notes=e.target.checked;st.hl=null;render()});
+render();
+}
+</script>
+</body>
+</html>

@@ -314,6 +314,8 @@ export interface AssociateContact {
   primary: boolean;
 }
 
+export type BankApprovalStatus = "Approved" | "Pending" | "Rejected";
+
 /** Stored as jsonb on `supplier_associates.bank_accounts`; dates are ISO (yyyy-mm-dd). */
 export interface BankAccount {
   purpose: string;
@@ -323,7 +325,31 @@ export interface BankAccount {
   bankName: string | null;
   validFrom: string | null;
   validUntil: string | null;
-  approvalStatus: string;
+  /** Four-eyes state of this account. */
+  approvalStatus: BankApprovalStatus;
+  /** Approvals given so far / needed (four eyes = 2). Null when not tracked. */
+  approvals: number | null;
+  approvalsRequired: number | null;
+}
+
+/** One service an associate offers on one principal's marketplace (jsonb on supplier_associates.services). */
+export interface AssociateService {
+  /** The principal whose marketplace this is — a principal only sees its own. */
+  marketplace: string;
+  category: string | null;
+  service: string;
+  pricingType: string | null;
+  price: number | null;
+  unit: string | null;
+  available: boolean;
+}
+
+/** One servicing region of an associate (jsonb on supplier_associates.regions). */
+export interface ServiceRegion {
+  country: string;
+  state: string | null;
+  district: string | null;
+  zipCodes: string | null;
 }
 
 /**
@@ -356,6 +382,10 @@ export interface SupplierAssociate {
   contacts: AssociateContact[] | null;
   /** null on a branch = inherited from the HQ. */
   bankAccounts: BankAccount[] | null;
+  /** Services per marketplace. Null = none recorded. */
+  services: AssociateService[] | null;
+  /** Servicing regions. Null = none recorded. */
+  regions: ServiceRegion[] | null;
 }
 
 /* Supplier relations (principal × supplier) -------------------------------- */
@@ -374,6 +404,8 @@ export interface PortalSupplierRelation {
   supplierId: string;
   stage: RelationStage;
   status: RelationStatus;
+  /** ISO date (yyyy-mm-dd) an inactive period ends; after it the relation counts as active. */
+  statusUntil: string | null;
   /** Open items from this principal (portal Principals page). */
   pendingCount: number;
   /** Changes this principal asked for (portal Principals page). */
@@ -398,7 +430,10 @@ export interface GroupCompany {
  */
 export interface SupplierRelation extends PortalSupplierRelation {
   statusReason: string | null;
-  statusUntil: string | null;
+  /** Who last changed the status — a person's name, or "System" for an automatic change. */
+  statusChangedBy: string | null;
+  /** ISO timestamp of the last status change. */
+  statusChangedAt: string | null;
   role: RelationRole | null;
   businessPartnerNo: string | null;
   ownerUserId: string | null;
@@ -411,6 +446,8 @@ export interface SupplierRelation extends PortalSupplierRelation {
 /* Supplier activity --------------------------------------------------------- */
 
 export type ActivityTone = "warning" | "success" | "danger" | "neutral";
+/** What an activity entry is about — the Activity tab filters on it. */
+export type ActivityKind = "status" | "document" | "data";
 
 /** One `activity_log` row that belongs to a supplier's history. */
 export interface ActivityEntry {
@@ -422,6 +459,9 @@ export interface ActivityEntry {
   action: string;
   detail: string | null;
   tone: ActivityTone;
+  /** Whose relation history this belongs to; null for entries from before LYNK-114. */
+  principalId: string | null;
+  kind: ActivityKind | null;
 }
 
 /* Chat ------------------------------------------------------------------- */

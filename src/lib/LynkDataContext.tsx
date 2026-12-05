@@ -206,6 +206,10 @@ export interface LynkDataValue extends LynkDataset {
   portalRelationsFor: (supplierId: string) => PortalSupplierRelation[];
   /** The supplier's profile history, newest first. */
   activityFor: (supplierId: string) => ActivityEntry[];
+  /** Reflects a relation status change in every list that shows it (e.g. the Suppliers overview badge). */
+  applyRelationStatus: (relationId: string, status: PortalSupplierRelation["status"]) => void;
+  /** Puts a just-written history entry at the top of the supplier's activity. */
+  appendSupplierActivity: (entry: ActivityEntry) => void;
 }
 
 
@@ -1141,6 +1145,16 @@ export function LynkDataProvider({ children }: { children: ReactNode }) {
     [data?.relations]
   );
 
+  const applyRelationStatus = useCallback((relationId: string, status: PortalSupplierRelation["status"]) => {
+    setData((prev) =>
+      prev ? { ...prev, relations: prev.relations.map((r) => (r.id === relationId ? { ...r, status } : r)) } : prev
+    );
+  }, []);
+
+  const appendSupplierActivity = useCallback((entry: ActivityEntry) => {
+    setData((prev) => (prev ? { ...prev, supplierActivity: [entry, ...prev.supplierActivity] } : prev));
+  }, []);
+
   const activityFor = useCallback(
     (supplierId: string) => (data?.supplierActivity ?? []).filter((e) => e.supplierId === supplierId),
     [data?.supplierActivity]
@@ -1195,6 +1209,8 @@ export function LynkDataProvider({ children }: { children: ReactNode }) {
       associatesFor,
       portalRelationsFor,
       activityFor,
+      applyRelationStatus,
+      appendSupplierActivity,
     };
   }, [
     data,
@@ -1242,6 +1258,8 @@ export function LynkDataProvider({ children }: { children: ReactNode }) {
     associatesFor,
     portalRelationsFor,
     activityFor,
+    applyRelationStatus,
+    appendSupplierActivity,
   ]);
 
   if (!value) {

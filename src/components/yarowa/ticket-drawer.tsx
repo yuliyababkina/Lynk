@@ -48,7 +48,7 @@ import {
 } from "@/lib/ticket-target";
 import { buildPanelModel, type PanelAction, type PanelActionId, type PanelEvent } from "@/lib/ticket-panel";
 import type { ProspectDecision } from "@/lib/db";
-import { useInviteReminder } from "@/shared/hooks/use-invite-reminder";
+import { useTicketActions } from "@/shared/hooks/use-ticket-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -134,6 +134,7 @@ export function TicketDrawer({
   onResolve,
   onReview,
   onOpenChat,
+  focusActionId,
 }: {
   ticket: Ticket;
   onClose: () => void;
@@ -144,6 +145,8 @@ export function TicketDrawer({
   onReview: (doc: SupplierDoc) => void;
   /** Opens the supplier's conversation with this ticket attached. */
   onOpenChat?: (supplierId: string, context: ChatContext) => void;
+  /** Opened from a list row's action button: that action gets focus, ready to take. */
+  focusActionId?: PanelActionId;
 }) {
   const {
     docs,
@@ -159,15 +162,12 @@ export function TicketDrawer({
     currentUser,
     setTicketAssignee,
     reviewProspect,
-    endorseDataChange,
-    approveDataChange,
     rejectDataChange,
     updateOnboardingEmail,
-    renewContract,
     hqAssociateFor,
   } = useLynkData();
   const { t } = useI18n();
-  const sendInviteReminder = useInviteReminder();
+  const { run } = useTicketActions(onResolve);
   const [revoking, setRevoking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [rejectingChange, setRejectingChange] = useState(false);
@@ -205,50 +205,13 @@ export function TicketDrawer({
     onOpenChat?.(chatSupplier.id, chatContextFor(target, ticket, model.objectName ?? title));
   };
 
-  async function run(action: PanelAction) {
-    switch (action.id) {
-      case "doc-remind":
-        return onResolve(ticket, "Remind");
-      case "doc-revoke":
-        if (target.kind !== "document") return;
-        toast({
-          title: t("Supplier access revoked"),
-          description: t("{supplier} is blocked from new work orders until {document} is renewed.", {
-            supplier: target.doc.supplierName,
-            document: t(target.doc.documentName),
-          }),
-          tone: "warning",
-        });
-        return;
-      case "dgr-endorse":
-        if (target.kind !== "data-change") return;
-        await endorseDataChange(target.request.id);
-        return onResolve(ticket, "Endorse");
-      case "dgr-final":
-        if (target.kind !== "data-change") return;
-        await approveDataChange(target.request.id);
-        return onResolve(ticket, "Final approval");
-      case "onb-remind":
-        if (target.kind !== "onboarding") return;
-        if (await sendInviteReminder(target.caseItem, { quietSuccess: true })) onResolve(ticket, "Remind");
-        return;
-      case "contract-review":
-        return onResolve(ticket, "Review");
-      case "contract-renew":
-        if (target.kind === "contract") await renewContract(target.contract.id);
-        return onResolve(ticket, "Renew");
-      default:
-        return onResolve(ticket, ticket.primaryAction);
-    }
-  }
-
   async function press(action: PanelAction) {
     if (action.id === "doc-revoke") return setRevoking(true);
     if (action.id === "dgr-reject") return setRejectingChange(true);
     if (action.id === "onb-change-email") return setChangingEmail(true);
     setBusy(true);
     try {
-      await run(action);
+      await run(ticket, target, action.id);
     } finally {
       setBusy(false);
     }
@@ -278,6 +241,7 @@ export function TicketDrawer({
             : "w-full"
         }
         disabled={busy || a.disabled}
+        autoFocus={a.id === focusActionId}
         onClick={() => press(a)}
       >
         {Icon && <Icon size={14} />}
@@ -429,7 +393,7 @@ export function TicketDrawer({
             open={revoking}
             onOpenChange={setRevoking}
             supplierName={target.doc.supplierName}
-            onConfirm={() => run({ id: "doc-revoke", label: "", emphasis: "destructive" })}
+            onConfirm={() => run(ticket, target, "doc-revoke")}
           />
         )}
 

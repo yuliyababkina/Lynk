@@ -1,0 +1,218 @@
+import { describe, expect, it } from "vitest";
+import {
+  bankApproval,
+  canBlock,
+  contactsByArea,
+  hasWarnings,
+  onboardingStep,
+  orderability,
+  profileWarnings,
+  servicesForPrincipal,
+  withInheritance,
+} from "./supplier-profile";
+import { PRINCIPAL_ID, SUPPLIER_ASSOCIATES, supplierRelationSeed } from "../data";
+import type { BankAccount, Contract, GroupCompany, OnboardingCase, SupplierDoc, SupplierRelation } from "../types";
+
+const TODAY = "2026-12-01";
+
+const gc = (name: string, status = "Active", statusReason: string | null = null): GroupCompany => ({
+  name,
+  erpSystem: null,
+  role: "Creditor",
+  creditorNo: null,
+  debtorNo: null,
+  status,
+  statusReason,
+  since: null,
+});
+
+const relation = (over: Partial<SupplierRelation> = {}): SupplierRelation => ({
+  id: "rel:p:s",
+  principalId: PRINCIPAL_ID,
+  supplierId: "s",
+  stage: "supplier",
+  status: "Approved",
+  pendingCount: 0,
+  changesRequestedCount: 0,
+  statusReason: null,
+  statusUntil: null,
+  statusChangedBy: null,
+  statusChangedAt: null,
+  role: "Creditor",
+  businessPartnerNo: "4711-0001",
+  ownerUserId: "u-sabine-mueller",
+  segmentation: null,
+  premium: false,
+  internalNote: null,
+  groupCompanies: [gc("Residential"), gc("Commercial"), gc("Hotels")],
+  ...over,
+});
+
+const doc = (documentName: string, status: SupplierDoc["status"]): SupplierDoc => ({
+  id: documentName,
+  supplierId: "s",
+  supplierName: "S",
+  trade: "",
+  documentName,
+  documentCategory: "",
+  expiryDate: "",
+  daysUntilExpiry: 0,
+  status,
+  history: [],
+});
+
+const ALL_REQUIRED_VALID = [
+  "Certificate of Incorporation",
+  "VAT Registration Certificate",
+  "Public Liability Insurance",
+  "Bank Confirmation Letter",
+  "Trade Licence",
+].map((n) => doc(n, "valid"));
+
+const payout = (over: Partial<BankAccount> = {}): BankAccount => ({
+  purpose: "Payout",
+  holder: "S",
+  iban: "DE00",
+  bic: null,
+  bankName: null,
+  validFrom: "2020-01-01",
+  validUntil: null,
+  approvalStatus: "Approved",
+  approvals: 2,
+  approvalsRequired: 2,
+  ...over,
+});
+
+describe("the 8 profile states", () => {
+  it("1 · approved with one group company blocked (BauParts)", () => {
+    const bauparts = supplierRelationSeed(PRINCIPAL_ID, "bauparts")!;
+    const o = orderability(bauparts, undefined, TODAY);
+    expect(o).toMatchObject({ kind: "partial", orderable: 2, total: 3 });
+    expect(o.kind === "partial" && o.blocked.map((g) => [g.name, g.statusReason])).toEqual([
+      ["Urban Habitat Hotels GmbH", "Quality issues (ticket QM-2291)"],
+    ]);
+  });
+
+  it("1 · BauParts has no approved payout account valid today", () => {
+    const hq = SUPPLIER_ASSOCIATES.find((a) => a.id === "bauparts-hq")!;
+    const w = profileWarnings({ docs: ALL_REQUIRED_VALID, contracts: [], bankAccounts: hq.bankAccounts, today: TODAY });
+    expect(w.noValidPayout).toBe(true);
+  });
+
+  it("2 · all fine, single branch: orderable for all group companies, no warnings", () => {
+    expect(orderability(relation(), undefined, TODAY)).toEqual({ kind: "orderable", total: 3 });
+    const w = profileWarnings({ docs: ALL_REQUIRED_VALID, contracts: [], bankAccounts: [payout()], today: TODAY });
+    expect(hasWarnings(w)).toBe(false);
+  });
+
+  it("3 · blocked manually: reason, by whom, since when", () => {
+    const o = orderability(
+      relation({ status: "Blocked", statusReason: "Safety violations", statusChangedBy: "Sabine Müller", statusChangedAt: "2026-10-14T07:30:00Z" }),
+      undefined,
+      TODAY
+    );
+    expect(o).toEqual({ kind: "blocked", reason: "Safety violations", by: "Sabine Müller", since: "2026-10-14T07:30:00Z", automatic: false });
+  });
+
+  it("4 · blocked automatically is marked as such", () => {
+    const o = orderability(relation({ status: "Blocked", statusChangedBy: "System" }), undefined, TODAY);
+    expect(o.kind === "blocked" && o.automatic).toBe(true);
+  });
+
+  it("5 · inactive until a date, and active again once it has passed", () => {
+    const inactive = relation({ status: "Inactive", statusUntil: "2027-03-01", statusReason: "Winter break" });
+    expect(orderability(inactive, undefined, TODAY)).toMatchObject({ kind: "inactive", until: "2027-03-01", reason: "Winter break" });
+    expect(orderability(inactive, undefined, "2027-03-02")).toMatchObject({ kind: "orderable" });
+  });
+
+  it("6 · no owner does not affect orderability", () => {
+    expect(orderability(relation({ ownerUserId: null }), undefined, TODAY).kind).toBe("orderable");
+  });
+
+  it("7 · prospect: onboarding step, and Block is not offered", () => {
+    const pending = { status: "Pending" } as OnboardingCase;
+    const prospect = relation({ stage: "prospect", groupCompanies: [] });
+    expect(orderability(prospect, pending, TODAY)).toEqual({ kind: "prospect", step: 1, total: 5, label: "Invited" });
+    expect(canBlock(prospect)).toBe(false);
+    expect(canBlock(relation())).toBe(true);
+    expect(canBlock(relation({ status: "Blocked" }))).toBe(false);
+  });
+
+  it("8 · only required data: no group companies recorded still reads as orderable", () => {
+    expect(orderability(relation({ groupCompanies: [] }), undefined, TODAY)).toEqual({ kind: "orderable", total: 0 });
+  });
+});
+
+describe("onboardingStep", () => {
+  it("maps each case status to a step", () => {
+    expect(onboardingStep({ status: "In Review" } as OnboardingCase).step).toBe(3);
+    expect(onboardingStep({ status: "Contract Sent (Pending Signature)" } as OnboardingCase).step).toBe(4);
+    expect(onboardingStep(undefined)).toEqual({ step: 1, total: 5, label: "Invited" });
+  });
+});
+
+describe("profileWarnings", () => {
+  it("collects declined, expired, missing, expiring and urgent renewals", () => {
+    const w = profileWarnings({
+      docs: [doc("Certificate of Incorporation", "rejected-resubmit"), doc("Public Liability Insurance", "blocked"), doc("Trade Licence", "warning-30")],
+      contracts: [{ status: "Renewal Urgent" } as Contract, { status: "Active" } as Contract],
+      bankAccounts: [payout({ validUntil: "2026-11-30" })],
+      today: TODAY,
+    });
+    expect(w.declined).toHaveLength(1);
+    expect(w.expired).toHaveLength(1);
+    expect(w.missing).toEqual(["VAT Registration Certificate", "Bank Confirmation Letter"]);
+    expect(w.expiring).toHaveLength(1);
+    expect(w.renewalUrgent).toHaveLength(1);
+    expect(w.noValidPayout).toBe(true);
+  });
+});
+
+describe("bankApproval", () => {
+  it("reads four-eyes progress", () => {
+    expect(bankApproval(payout({ approvalStatus: "Pending", approvals: 1 }))).toEqual({ status: "Pending", given: 1, required: 2 });
+    expect(bankApproval(payout({ approvals: null, approvalsRequired: null }))).toEqual({ status: "Approved", given: 2, required: 2 });
+  });
+});
+
+describe("servicesForPrincipal", () => {
+  it("shows a principal only its own marketplace", () => {
+    const hq = SUPPLIER_ASSOCIATES.find((a) => a.id === "bauparts-hq")!;
+    expect(servicesForPrincipal(hq.services, PRINCIPAL_ID)).toHaveLength(4);
+    expect(servicesForPrincipal(hq.services, "principal_nordwohn").map((s) => s.price)).toEqual([72]);
+  });
+});
+
+describe("withInheritance", () => {
+  const hq = SUPPLIER_ASSOCIATES.find((a) => a.id === "bauparts-hq")!;
+  const augsburg = SUPPLIER_ASSOCIATES.find((a) => a.id === "bauparts-augsburg")!;
+  const stuttgart = SUPPLIER_ASSOCIATES.find((a) => a.id === "bauparts-stuttgart")!;
+
+  it("fills a branch's empty fields from the head office and marks them", () => {
+    const { associate, inherited } = withInheritance(augsburg, hq);
+    expect(associate.vatId).toBe("DE289347821");
+    expect(associate.street).toBe("Haunstetter Str. 112");
+    expect(inherited.has("vatId")).toBe(true);
+    expect(inherited.has("email")).toBe(true);
+    expect(inherited.has("bankAccounts")).toBe(true);
+  });
+
+  it("keeps a branch's own value instead of inheriting it", () => {
+    const { associate, inherited } = withInheritance(stuttgart, hq);
+    expect(associate.email).toBe("stuttgart@bauparts.de");
+    expect(inherited.has("email")).toBe(false);
+  });
+
+  it("inherits nothing on the head office", () => {
+    expect(withInheritance(hq, hq).inherited.size).toBe(0);
+  });
+});
+
+describe("contactsByArea", () => {
+  it("groups by area with the primary contact first", () => {
+    const hq = SUPPLIER_ASSOCIATES.find((a) => a.id === "bauparts-hq")!;
+    const groups = contactsByArea(hq.contacts);
+    expect(groups.map(([area]) => area)).toEqual(["Orders & dispatch", "Accounting", "Management", "Emergency", "Contracts", "Legal"]);
+    expect(groups[0][1][0]).toMatchObject({ name: "Laura Heinz", primary: true });
+  });
+});

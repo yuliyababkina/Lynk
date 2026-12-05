@@ -25,7 +25,13 @@ import type {
   PortalSupplierRelation,
   ActivityEntry,
   ActivityTone,
+  ActivityKind,
   Contact,
+  BankApprovalStatus,
+  AssociateService,
+  ServiceRegion,
+  SupplierRelation,
+  GroupCompany,
 } from "../types";
 
 export interface LynkDataset {
@@ -295,6 +301,25 @@ interface BankAccountJson {
   valid_from?: string | null;
   valid_until?: string | null;
   approval_status?: string | null;
+  approvals?: number | null;
+  approvals_required?: number | null;
+}
+
+interface AssociateServiceJson {
+  marketplace?: string | null;
+  category?: string | null;
+  service?: string | null;
+  pricing_type?: string | null;
+  price?: number | null;
+  unit?: string | null;
+  available?: boolean | null;
+}
+
+interface ServiceRegionJson {
+  country?: string | null;
+  state?: string | null;
+  district?: string | null;
+  zip_codes?: string | null;
 }
 
 export interface SupplierAssociateRow {
@@ -320,6 +345,8 @@ export interface SupplierAssociateRow {
   onboarding_status: string | null;
   contacts: AssociateContactJson[] | null;
   bank_accounts: BankAccountJson[] | null;
+  services?: AssociateServiceJson[] | null;
+  regions?: ServiceRegionJson[] | null;
 }
 
 /**
@@ -329,7 +356,7 @@ export interface SupplierAssociateRow {
  * the supplier portal too. LYNK-114 adds a separate, principal-only query.
  */
 export const PORTAL_RELATION_COLUMNS =
-  "id, principal_id, supplier_id, stage, status, pending_count, changes_requested_count";
+  "id, principal_id, supplier_id, stage, status, status_until, pending_count, changes_requested_count";
 
 export interface PortalSupplierRelationRow {
   id: string;
@@ -337,6 +364,7 @@ export interface PortalSupplierRelationRow {
   supplier_id: string;
   stage: PortalSupplierRelation["stage"];
   status: PortalSupplierRelation["status"];
+  status_until?: string | null;
   pending_count: number | null;
   changes_requested_count: number | null;
 }
@@ -349,9 +377,11 @@ export interface SupplierActivityRow {
   action: string;
   detail: string | null;
   tone: ActivityTone | null;
+  principal_id?: string | null;
+  kind?: ActivityKind | null;
 }
 
-const ACTIVITY_COLUMNS = "id, supplier_id, occurred_at, actor, action, detail, tone";
+const ACTIVITY_COLUMNS = "id, supplier_id, occurred_at, actor, action, detail, tone, principal_id, kind";
 
 export function mapAssociateContact(c: AssociateContactJson): AssociateContact {
   return {
@@ -375,8 +405,34 @@ export function mapBankAccount(b: BankAccountJson): BankAccount {
     bankName: b.bank_name ?? null,
     validFrom: b.valid_from ?? null,
     validUntil: b.valid_until ?? null,
-    approvalStatus: b.approval_status ?? "",
+    approvalStatus: toBankApprovalStatus(b.approval_status),
+    approvals: b.approvals ?? null,
+    approvalsRequired: b.approvals_required ?? null,
   };
+}
+
+/** Normalises the stored approval text; anything not approved or rejected is waiting. */
+export function toBankApprovalStatus(value: string | null | undefined): BankApprovalStatus {
+  const v = (value ?? "").toLowerCase();
+  if (v.startsWith("approved")) return "Approved";
+  if (v.startsWith("rejected")) return "Rejected";
+  return "Pending";
+}
+
+export function mapAssociateService(s: AssociateServiceJson): AssociateService {
+  return {
+    marketplace: s.marketplace ?? "",
+    category: s.category ?? null,
+    service: s.service ?? "",
+    pricingType: s.pricing_type ?? null,
+    price: s.price ?? null,
+    unit: s.unit ?? null,
+    available: s.available ?? true,
+  };
+}
+
+export function mapServiceRegion(r: ServiceRegionJson): ServiceRegion {
+  return { country: r.country ?? "", state: r.state ?? null, district: r.district ?? null, zipCodes: r.zip_codes ?? null };
 }
 
 export function mapAssociate(row: SupplierAssociateRow): SupplierAssociate {
@@ -403,6 +459,8 @@ export function mapAssociate(row: SupplierAssociateRow): SupplierAssociate {
     onboardingStatus: row.onboarding_status,
     contacts: row.contacts ? row.contacts.map(mapAssociateContact) : null,
     bankAccounts: row.bank_accounts ? row.bank_accounts.map(mapBankAccount) : null,
+    services: row.services ? row.services.map(mapAssociateService) : null,
+    regions: row.regions ? row.regions.map(mapServiceRegion) : null,
   };
 }
 
@@ -413,6 +471,7 @@ export function mapPortalRelation(row: PortalSupplierRelationRow): PortalSupplie
     supplierId: row.supplier_id,
     stage: row.stage,
     status: row.status,
+    statusUntil: row.status_until ?? null,
     pendingCount: row.pending_count ?? 0,
     changesRequestedCount: row.changes_requested_count ?? 0,
   };
@@ -427,7 +486,146 @@ export function mapSupplierActivity(row: SupplierActivityRow): ActivityEntry {
     action: row.action,
     detail: row.detail,
     tone: row.tone ?? "neutral",
+    principalId: row.principal_id ?? null,
+    kind: row.kind ?? null,
   };
+}
+
+/* ---------------------------------------------------------------------- */
+/* Supplier relation — principal-only (LYNK-114)                           */
+/* ---------------------------------------------------------------------- */
+
+interface GroupCompanyJson {
+  name?: string | null;
+  erp_system?: string | null;
+  role?: GroupCompany["role"];
+  creditor_no?: string | null;
+  debtor_no?: string | null;
+  status?: string | null;
+  status_reason?: string | null;
+  since?: string | null;
+}
+
+export interface SupplierRelationRow extends PortalSupplierRelationRow {
+  status_reason: string | null;
+  status_changed_by?: string | null;
+  status_changed_at?: string | null;
+  role: SupplierRelation["role"];
+  business_partner_no: string | null;
+  owner_user_id: string | null;
+  segmentation: string | null;
+  premium: boolean | null;
+  internal_note: string | null;
+  group_companies: GroupCompanyJson[] | null;
+}
+
+export function mapGroupCompany(g: GroupCompanyJson): GroupCompany {
+  return {
+    name: g.name ?? "",
+    erpSystem: g.erp_system ?? null,
+    role: g.role ?? null,
+    creditorNo: g.creditor_no ?? null,
+    debtorNo: g.debtor_no ?? null,
+    status: g.status ?? "Active",
+    statusReason: g.status_reason ?? null,
+    since: g.since ?? null,
+  };
+}
+
+export function mapSupplierRelation(row: SupplierRelationRow): SupplierRelation {
+  return {
+    ...mapPortalRelation(row),
+    statusReason: row.status_reason,
+    statusChangedBy: row.status_changed_by ?? null,
+    statusChangedAt: row.status_changed_at ?? null,
+    role: row.role,
+    businessPartnerNo: row.business_partner_no,
+    ownerUserId: row.owner_user_id,
+    segmentation: row.segmentation,
+    premium: row.premium ?? false,
+    internalNote: row.internal_note,
+    groupCompanies: (row.group_companies ?? []).map(mapGroupCompany),
+  };
+}
+
+/**
+ * The whole relation, principal-internal fields included. Principal screens
+ * only: it is fetched when a supplier profile opens, never in fetchAllData
+ * (which the supplier portal shares). Null when there is no relation yet.
+ */
+export async function fetchSupplierRelationDb(
+  principalId: string,
+  supplierId: string
+): Promise<SupplierRelation | null> {
+  if (!isSupabaseConfigured) return staticData.supplierRelationSeed(principalId, supplierId);
+  const { data, error } = await supabase
+    .from("supplier_relations")
+    .select("*")
+    .eq("id", relationshipId(principalId, supplierId))
+    .maybeSingle();
+  if (error) {
+    console.warn("[Lynk] fetchSupplierRelationDb failed, using static mirror:", error.message);
+    return staticData.supplierRelationSeed(principalId, supplierId);
+  }
+  return data ? mapSupplierRelation(data as SupplierRelationRow) : null;
+}
+
+/** Block, unblock or set inactive: the relation's status, why, until when, by whom. */
+export async function setRelationStatusDb(
+  relationId: string,
+  patch: Pick<SupplierRelation, "status" | "statusReason" | "statusUntil" | "statusChangedBy" | "statusChangedAt">
+) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_relations")
+    .update({
+      status: patch.status,
+      status_reason: patch.statusReason,
+      status_until: patch.statusUntil,
+      status_changed_by: patch.statusChangedBy,
+      status_changed_at: patch.statusChangedAt,
+    })
+    .eq("id", relationId);
+  if (error) throw new Error(`Saving the supplier status failed: ${error.message}`);
+}
+
+/** The person who owns this relation. Always a person, never a team (LYNK-115). */
+export async function setRelationOwnerDb(relationId: string, ownerUserId: string | null) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_relations")
+    .update({ owner_user_id: ownerUserId })
+    .eq("id", relationId);
+  if (error) throw new Error(`Saving the owner failed: ${error.message}`);
+}
+
+/**
+ * One entry in a supplier's profile history. Returns the entry as stored (or
+ * as it would be, without Supabase) so the caller can show it straight away.
+ */
+export async function insertSupplierActivityDb(entry: Omit<ActivityEntry, "id"> & { entityName: string }): Promise<ActivityEntry> {
+  const local: ActivityEntry = { ...entry, id: `local-${Date.now()}` };
+  if (!isSupabaseConfigured) return local;
+  const { data, error } = await supabase
+    .from("activity_log")
+    .insert({
+      occurred_at: entry.occurredAt,
+      actor: entry.actor,
+      entity_name: entry.entityName,
+      supplier_id: entry.supplierId,
+      principal_id: entry.principalId,
+      action: entry.action,
+      detail: entry.detail,
+      tone: entry.tone,
+      kind: entry.kind,
+    })
+    .select(ACTIVITY_COLUMNS)
+    .maybeSingle();
+  if (error) {
+    console.error("[Lynk] insertSupplierActivityDb failed:", error.message);
+    return local;
+  }
+  return data ? mapSupplierActivity(data as SupplierActivityRow) : local;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -478,6 +676,8 @@ export async function fetchAllData(): Promise<LynkDataset> {
       .from("activity_log")
       .select(ACTIVITY_COLUMNS)
       .not("supplier_id", "is", null)
+      // This tenant's relation history only — another principal's entries never load.
+      .or(`principal_id.eq.${staticData.PRINCIPAL_ID},principal_id.is.null`)
       .order("occurred_at", { ascending: false }),
   ]);
 
@@ -1192,7 +1392,23 @@ export function associateToRow(a: SupplierAssociate): SupplierAssociateRow {
           valid_from: b.validFrom,
           valid_until: b.validUntil,
           approval_status: b.approvalStatus,
+          approvals: b.approvals,
+          approvals_required: b.approvalsRequired,
         }))
+      : null,
+    services: a.services
+      ? a.services.map((x) => ({
+          marketplace: x.marketplace,
+          category: x.category,
+          service: x.service,
+          pricing_type: x.pricingType,
+          price: x.price,
+          unit: x.unit,
+          available: x.available,
+        }))
+      : null,
+    regions: a.regions
+      ? a.regions.map((r) => ({ country: r.country, state: r.state, district: r.district, zip_codes: r.zipCodes }))
       : null,
   };
 }

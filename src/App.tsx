@@ -10,6 +10,7 @@ import { useChatDock, type ChatConversation } from "@/shared/hooks/use-chat-dock
 import { TopHeader } from "@/components/yarowa/top-header";
 import { TicketDrawer } from "@/components/yarowa/ticket-drawer";
 import { contractTicket, findLinkedObject, type LinkedKind } from "@/lib/ticket-target";
+import type { PanelActionId } from "@/lib/ticket-panel";
 import { ComplianceDrawer } from "@/components/yarowa/compliance-drawer";
 import { DocumentLightbox } from "@/components/yarowa/document-lightbox";
 import { Toaster } from "@/components/yarowa/toast";
@@ -161,6 +162,8 @@ export default function App({ embedded = false }: AppProps = {}) {
 
   const [view, setView] = useState<View>("dashboard");
   const [activeTicket, setActiveTicket] = useState<Ticket | null>(null);
+  /** Set when a list row's action button opened the panel: that action gets focus. */
+  const [activeTicketAction, setActiveTicketAction] = useState<PanelActionId | undefined>(undefined);
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
   const [pendingSelected, setPendingSelected] = useState<string | null>(null);
   /* "Open full review" from a ticket: the onboarding case opens in its review. */
@@ -380,9 +383,10 @@ export default function App({ embedded = false }: AppProps = {}) {
     );
   }
 
-  function selectTicket(t: Ticket) {
+  function selectTicket(t: Ticket, opts?: { focusAction?: PanelActionId }) {
     setActiveDoc(null);
     setActiveTicket(t);
+    setActiveTicketAction(opts?.focusAction);
     // One rail at a time, in both directions — see openSupplierChat.
     chat.close();
   }
@@ -520,6 +524,16 @@ export default function App({ embedded = false }: AppProps = {}) {
                 supplierId={selectedSupplierId}
                 onBack={() => setView("suppliers")}
                 onSelectTicket={selectTicket}
+                activeTicketId={activeTicket?.id}
+                onResolveTicket={resolveTicket}
+                activeDocId={activeDoc?.id}
+                onSelectDoc={(doc: SupplierDoc) => {
+                  setActiveTicket(null);
+                  setActiveDoc(doc);
+                  chat.close();
+                }}
+                activeContractId={activeTicket?.source === "contracts" ? activeTicket.targetId : undefined}
+                onSelectContract={(c: Contract) => selectTicket(ticketForContract(c))}
                 onOpenChat={openSupplierChat}
               />
             )}
@@ -562,8 +576,9 @@ export default function App({ embedded = false }: AppProps = {}) {
             <ComplianceDrawer doc={activeDoc} onClose={() => setActiveDoc(null)} onReview={setReviewDoc} />
           ) : activeTicket ? (
             <TicketDrawer
-              key={activeTicket.id}
+              key={`${activeTicket.id}:${activeTicketAction ?? ""}`}
               ticket={activeTicket}
+              focusActionId={activeTicketAction}
               onClose={() => setActiveTicket(null)}
               onNavigate={navigate}
               onOpenSupplier={openSupplierByName}

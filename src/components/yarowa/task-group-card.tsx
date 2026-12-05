@@ -60,6 +60,8 @@ export function TaskRow({
   assignee,
   onClick,
   muted,
+  selected,
+  id,
   className,
 }: {
   icon?: ReactNode;
@@ -72,15 +74,22 @@ export function TaskRow({
   assignee?: ReactNode;
   onClick?: () => void;
   muted?: boolean;
+  /** This row's details are open in the side panel. */
+  selected?: boolean;
+  /** DOM id, so the screen can return focus to the row when the panel closes. */
+  id?: string;
   className?: string;
 }) {
   const interactive = !!onClick;
   return (
     <div
+      id={id}
+      data-selected={selected || undefined}
       {...(interactive
         ? {
             role: "button",
             tabIndex: 0,
+            "aria-pressed": selected ?? undefined,
             onClick,
             onKeyDown: (e: KeyboardEvent) => {
               if (e.key === "Enter" || e.key === " ") {
@@ -93,6 +102,7 @@ export function TaskRow({
       className={cn(
         "ticket-row px-4 py-3.5 transition-colors",
         interactive && "hover:bg-secondary/40 cursor-pointer",
+        selected && "bg-secondary hover:bg-secondary",
         className
       )}
     >

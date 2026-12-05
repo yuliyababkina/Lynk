@@ -92,7 +92,7 @@ describe("supplier relations in the portal", () => {
     } as PortalSupplierRelationRow;
     const r = mapPortalRelation(row);
     expect(Object.keys(r).sort()).toEqual(
-      ["changesRequestedCount", "id", "pendingCount", "principalId", "stage", "status", "supplierId"]
+      ["changesRequestedCount", "id", "pendingCount", "principalId", "stage", "status", "statusUntil", "supplierId"]
     );
     expect(r.pendingCount).toBe(0);
   });
