@@ -199,6 +199,19 @@ tr.click{cursor:pointer}
 .filt button[aria-pressed=true]{background:var(--muted);border-color:var(--ring);font-weight:500}
 .pinned{margin-top:10px;display:flex;gap:8px;align-items:flex-start;font-size:13px;border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px}
 .pinned .i{color:var(--muted-foreground);margin-top:2px}
+.lnk{border:0;background:none;padding:0;color:inherit;font:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:2px}
+.lnk:hover{text-decoration-color:currentColor}
+.tasks{margin-top:16px}
+.tasks .list>.tkrow{padding:8px 10px}
+.tasks h2{margin-bottom:6px}
+.popc{position:absolute;right:0;top:40px;z-index:10;background:var(--background);border-radius:var(--radius);padding:14px;width:340px;box-shadow:0 6px 20px rgb(0 0 0/.12);outline:1px solid color-mix(in srgb,var(--foreground) 10%,transparent);display:grid;gap:10px;font-size:13px}
+.popc .pr{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.comp .popc[data-c]{position:absolute}
+.card.int{background:color-mix(in srgb,var(--muted) 55%,var(--card))}
+.card.int h2 .chip.lock{margin-left:auto;font-weight:400}
+.ro{font-size:11px;color:var(--muted-foreground);border:1px solid var(--border);border-radius:4px;padding:0 4px;margin-left:6px;white-space:nowrap}
+.att{display:flex;gap:6px;flex-wrap:wrap}
+.att span{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--border);border-radius:6px;padding:2px 8px;font-size:12px;background:var(--background)}
 /* Component labels */
 .comp [data-c]{position:relative;outline:1px dashed var(--doc);outline-offset:2px}
 .comp .menu[data-c]{position:absolute}.comp .sheet[data-c]{position:fixed}
@@ -334,10 +347,10 @@ function build(s){
   Object.assign(u,{segmentation:null,premium:null,id2:"",teamCode:"",erp:"",note:"",admin:"",internalDocs:[],fields:[],sepa:[],rented:[],role:"Creditor",tickets:[],groups:[u.groups[0]],contracts:[u.contracts[1]],
    docs:[{name:"Trade Licence",cat:"Licence",until:"31 Aug 2028",check:"Manual review",status:"Approved"}],activity:[{w:"02 Oct 2026",who:"Sabine Müller",e:"Supplier approved",d:"",k:"status"}]})}
 
- for(const r of [d.rel.uh,d.rel.nw])if(r){r.notes=[];if(r.note)r.notes.push({id:r===d.rel.uh?"n1":"n3",text:r.note,by:r===d.rel.uh?"Sabine Müller":"Jonas Keller",w:r===d.rel.uh?"15 Oct 2026":"02 Nov 2026",pinned:true});if(r.admin)r.notes.push({id:"n2",text:"Duplicate business partner 4711-0091 was merged into this record.",by:"Lukas Hoffmann",w:"12 Sep 2026",pinned:false})}
+ for(const r of [d.rel.uh,d.rel.nw])if(r){r.notes=[];if(r.note)r.notes.push({id:r===d.rel.uh?"n1":"n3",text:r.note,by:r===d.rel.uh?"Sabine Müller":"Jonas Keller",w:r===d.rel.uh?"15 Oct 2026":"02 Nov 2026",pinned:true});if(r.internalDocs&&r.internalDocs.length)r.notes.push({id:"n4",text:"Q2 audit done on site in München. Report attached.",by:"Sabine Müller",w:"30 Jun 2026",pinned:false,att:r.internalDocs.filter(x=>/Audit/.test(x))});if(r.admin)r.notes.push({id:"n2",text:"Duplicate business partner 4711-0091 was merged into this record.",by:"Lukas Hoffmann",w:"12 Sep 2026",pinned:false})}
  return d}
 
-const st={tk:null,lb:null,view:"uh",scen:"issues",tab:"overview",branch:"BP-001",notes:false,d:build("issues"),dlg:null,hl:null};
+const st={tk:null,lb:null,view:"uh",scen:"issues",tab:"company",branch:"BP-001",notes:false,d:build("issues"),dlg:null,hl:null};
 const VIEWS=[["uh","Principal · Urban Habitat"],["nw","Principal · Nordwohn"],["sup","Supplier · BauParts"]];
 
 // helpers
@@ -364,13 +377,12 @@ function orderability(){
   if(!bl.length){out.dot="ok";out.head=r.groups.length>1?`Orderable — all ${r.groups.length} group companies`:"Orderable"}
   else{out.dot="warn";out.head=`Orderable for ${act.length} of ${r.groups.length} group companies`}
   out.why=bl.map(g=>[`${g.co.replace(" GmbH","")}: ${g.status.toLowerCase()} · ${g.reason} · since ${g.since}`,"bad"])}
- const bad=r.docs.filter(x=>["Declined","Expired","Missing"].includes(x.status)).length,exp=r.docs.filter(x=>x.status==="Expiring").length,urg=r.contracts.filter(c=>c.status==="Renewal urgent");
+ const needN=r.docs.filter(x=>NEEDS.includes(x.status)).length,urg=r.contracts.filter(c=>c.status==="Renewal urgent");
  const pend=d.bank.some(b=>b.status==="Pending"),payout=d.bank.some(b=>b.purpose==="Payout"&&b.status==="Approved");
- if(bad)out.issues.push(`${bad} document${bad>1?"s":""} declined, expired or missing`);
- if(exp)out.issues.push(`${exp} document expiring`);
- urg.forEach(c=>out.issues.push(`Contract ${c.no} expires ${c.until}`));
- if(d.stage!=="Prospect"&&!payout)out.issues.push("No approved payout account valid today");
- else if(pend&&d.stage!=="Prospect")out.issues.push("New bank account waiting for approval");
+ if(needN)out.issues.push([`${needN} document${needN>1?"s":""} need review`,"compliance"]);
+ urg.forEach(c=>out.issues.push([`Contract ${c.no} expires ${c.until}`,"contracts"]));
+ if(d.stage!=="Prospect"&&!payout)out.issues.push(["No approved payout account valid today","company"]);
+ else if(pend&&d.stage!=="Prospect")out.issues.push(["New bank account waiting for approval","company"]);
  return out}
 
 function header(){
@@ -379,13 +391,13 @@ function header(){
  const brSel=multi?`<label class="row sub" data-c="Select">Branch <select class="br" id="brSel" aria-label="Branch">${d.branches.map(x=>`<option value="${x.id}" ${x.id===st.branch?"selected":""}>${x.name}${x.hq?" (HQ)":""}</option>`).join("")}</select></label>${N(3)}`:"";
  let actions;
  if(!isP())actions=`<button class="btn" data-act="chat">${I("chat")}Chat with principals</button>`;
- else if(d.stage==="Prospect")actions=`<button class="btn" data-act="chat">${I("chat")}Chat</button><button class="btn" data-act="contact">${I("mail")}Contact</button><button class="btn pri" data-act="review">Review application</button><span class="rel"><button class="btn icon" data-act="more" aria-label="More actions">${I("more")}</button>${st.more?moreMenu():""}</span>`;
- else actions=`<button class="btn" data-act="chat">${I("chat")}Chat</button><button class="btn" data-act="contact">${I("mail")}Contact</button>${r.status==="Blocked"?`<button class="btn" data-act="unblock" ${r.auto?"disabled title='Lifts automatically'":""}>${I("unlock")}Unblock</button>`:`<button class="btn dan" data-act="block">${I("ban")}Block…</button>`}<span class="rel"><button class="btn icon" data-act="more" aria-label="More actions" aria-haspopup="menu">${I("more")}</button>${st.more?moreMenu():""}</span>${N(5)}`;
+ else if(d.stage==="Prospect")actions=`<button class="btn" data-act="chat">${I("chat")}Chat</button><span class="rel"><button class="btn" data-act="contact" aria-haspopup="dialog">${I("mail")}Contact</button>${N(20)}${st.pop?contactPop():""}</span><button class="btn pri" data-act="review">Review application</button><span class="rel"><button class="btn icon" data-act="more" aria-label="More actions">${I("more")}</button>${st.more?moreMenu():""}</span>`;
+ else actions=`<button class="btn" data-act="chat">${I("chat")}Chat</button><span class="rel"><button class="btn" data-act="contact" aria-haspopup="dialog">${I("mail")}Contact</button>${N(20)}${st.pop?contactPop():""}</span>${r.status==="Blocked"?`<button class="btn" data-act="unblock" ${r.auto?"disabled title='Lifts automatically'":""}>${I("unlock")}Unblock</button>`:`<button class="btn dan" data-act="block">${I("ban")}Block…</button>`}<span class="rel"><button class="btn icon" data-act="more" aria-label="More actions" aria-haspopup="menu">${I("more")}</button>${st.more?moreMenu():""}</span>${N(5)}`;
  let h=`<div class="crumb">${I("back","s")}${isP()?"Suppliers Overview / ":"Company profile / "}<b style="color:var(--foreground);font-weight:500">${d.name}</b></div><section data-c="Card · page header" class="card"><div class="hdr"><div class="row" style="align-items:flex-start;gap:12px"><div class="logo">${I("building")}</div><div><div class="row"><h1>${d.name}</h1>${d.stage==="Prospect"?pill("Prospect","info"):""}</div>
  <div class="sub">${[b.legalForm,b.industry].filter(Boolean).join(" · ")}${isP()?` · Last active ${d.lastActive}`:""}</div><div class="row" style="margin-top:6px">${brSel}</div></div></div><div class="row">${actions}</div></div>`;
 
  if(isP()){
-  h+=`<div class="order" aria-live="polite" data-c="new pattern · orderability line"><div class="head"><span class="dot ${o.dot}"></span>${o.head}${N(1)}</div>${o.why.map(([t,c])=>`<div class="why ${c}">${t}</div>`).join("")}${o.issues.length?`<div class="why warn">${I("alert","s")}<span>${o.issues.join(" · ")}</span></div>`:""}</div>`;
+  h+=`<div class="order" aria-live="polite" data-c="new pattern · orderability line"><div class="head"><span class="dot ${o.dot}"></span>${o.head}${r.groups&&r.groups.length>1?`<button class="btn sm ghost" data-gc aria-expanded="${!!st.gc}">${st.gc?"Hide":"Show"} group companies ${I(st.gc?"chevl":"chev","s")}</button>`:""}${N(1)}</div>${o.why.map(([t,c])=>`<div class="why ${c}">${t}</div>`).join("")}${o.issues.length?`<div class="why warn">${I("alert","s")}<span>${o.issues.map(([t,tb])=>`<button class="lnk" data-tab="${tb}">${t}</button>`).join(" · ")}</span></div>`:""}${st.gc?gcTable():""}</div>`;
   h+=`<div class="meta" data-c="internal facts row">${pill(I("lock","s")+"Internal · "+r.short,"lock")}${N(2)}<span><span class="k">Role</span> ${r.role||"—"}</span><span><span class="k">Business partner no.</span> ${r.bp||"— assigned on approval"}</span>
    <span class="row"><span class="k">Owner</span> ${r.owner?`<span class="av">${r.owner.split(" ").map(x=>x[0]).join("").slice(0,2)}</span> ${r.owner}`:`<span class="miss">Not assigned</span>`} ${st.view==="uh"?`<button class="btn sm ${r.owner?"ghost":"sec"}" data-act="owner" data-c="AssigneePicker">${r.owner?"Change":I("user","s")+"Assign owner"}</button>`:""}${N(6)}</span>
    ${d.performance?`<span><span class="k">Performance</span> ${d.performance}/100</span>`:""}</div>`;
@@ -393,7 +405,8 @@ function header(){
   if(r.status==="Blocked")h+=`<div data-c="Alert" class="banner bad"><p><b>${r.auto?"Blocked automatically":"Blocked"}</b> · ${r.reason}${r.comment?" — "+r.comment:""}<br><span style="opacity:.8">${r.auto?"System":r.by} · since ${r.since} · no new orders for any group company</span></p>${r.auto?`<button class="btn sm" data-tab="compliance">Open document</button>`:""}</div>`;
   if(r.status==="Inactive")h+=`<div data-c="Alert" class="banner mut"><p><b>Inactive until ${r.until}</b> · ${r.reason} · reactivates automatically</p>${st.view==="uh"?`<button class="btn sm" data-act="reactivate">Reactivate now</button>`:""}</div>`;
  } else {
-  h+=`<div data-c="Alert" class="banner info"><p>This is your company data as principals see it. Principal-internal data (status, numbers, notes) is not part of your profile.</p>${N(10)}</div>`;
+  h+=`<div data-c="Alert" class="banner info"><p>This is your company data as principals see it. Principal-internal data (numbers, owner, notes, comments) is not part of your profile.</p>${N(10)}</div>`;
+  if(d.stage!=="Prospect")for(const r of [d.rel.uh,d.rel.nw].filter(Boolean)){const x=supStatus(r,false);if(r.status==="Blocked"||r.status==="Inactive")h+=`<div data-c="Alert" class="banner ${x.tone==="bad"?"bad":"mut"}"><p>${r.status==="Blocked"?I("ban","s"):I("pause","s")}<span><b>${r.status==="Blocked"?"Blocked by":"Paused by"} ${r.principal}.</b> ${x.t}</span></p>${x.a}</div>`}
   if(d.stage==="Prospect"){const ob=st.d.rel.uh.onboarding;h+=`<div data-c="Alert" class="banner warn"><p><b>Complete your onboarding for Urban Habitat</b> · step ${ob.step} of ${ob.total} · ${ob.label}</p></div>`}
  }
  return h+`</section>`}
@@ -403,9 +416,15 @@ function moreMenu(){const r=rel(),d=st.d;const items=[];
  else items.push(["request","Request data update…"]);
  const ic={inactive:"pause",request:"refresh",blockco:"ban"};return`<div class="menu" role="menu" data-c="DropdownMenu">${items.map(([a,t])=>`<button role="menuitem" class="${a==="blockco"?"dan":""}" data-act="${a}">${I(ic[a],"s")}${t}</button>`).join("")}</div>`}
 
+function tasksBlock(){if(!isP())return"";const r=rel();if(!r.tickets.length)return"";
+ const ord={Critical:0,High:1,Medium:2,Low:3};const list=r.tickets.map((t,i)=>({t,i})).sort((a,b)=>ord[a.t.p]-ord[b.t.p]);const show=st.allTasks?list:list.slice(0,3);
+ return`<section class="card tasks" data-c="Card · Open tasks"><h2>Open tasks · ${r.tickets.length}${N(7)}${N(16)}</h2><div class="list">${show.map(({t,i})=>`<div class="tkrow ${st.tk===i?"sel":""}" role="button" tabindex="0" data-tk="${i}" aria-label="Open task: ${t.t}"><div class="row" style="flex-wrap:nowrap;min-width:0">${prc(t.p)}<span>${t.t}</span></div><div class="row"><span class="sub">${t.who}</span>${t.who==="Sabine Müller"?pill("Mine","info"):""}<button class="btn sm" data-ta="${i}">${t.a}</button><span class="sub">${I("chev","s")}</span></div></div>`).join("")}</div>${list.length>3?`<button class="btn sm ghost" style="margin-top:6px" data-alltasks>${st.allTasks?"Show fewer":`+${list.length-3} more`}</button>`:""}</section>`}
+function contactPop(){const d=st.d,b=br(),cs=d.contacts.filter(c=>c.b===st.branch);const pick=cs.filter(c=>c.primary).concat(cs.filter(c=>!c.primary&&["Accounting","Emergency"].includes(c.area)));const ph=val("phone").v,em=val("email").v;
+ const row=(l,v)=>v?`<div class="pr"><span><span class="sub">${l}</span><br>${v}</span><button class="btn sm ghost" data-act="copy" aria-label="Copy ${l}">Copy</button></div>`:"";
+ return`<div class="popc" role="dialog" aria-label="Contact" data-c="Popover"><b>${d.name}${b.hq?"":" · "+b.name}</b>${row("Company phone",ph)}${row("Company e-mail",em)}<div style="border-top:1px solid var(--border)"></div>${pick.map(c=>`<div class="pr"><span>${c.name} ${c.primary?pill("Primary","info"):""}<br><span class="sub">${c.area} · ${c.phone}<br>${c.email}</span></span><button class="btn sm ghost" data-act="copy">Copy</button></div>`).join("")}<button class="btn sm" data-tab="company" data-closepop>All contacts</button></div>`}
 function tabs(){
  const r=rel(),d=st.d;let T;
- if(isP())T=[["overview","Overview"],["company","Company"],["services","Services"],["compliance","Compliance",r.docs.filter(x=>["Declined","Expired","Missing","Expiring"].includes(x.status)).length],["internal",I("lock","s")+"Internal"],["activity","Activity & notes"]];
+ if(isP())T=[["company","Company"],["services","Services"],["compliance","Compliance",r.docs.filter(x=>NEEDS.includes(x.status)).length],["contracts","Contracts",r.contracts.filter(c=>c.status!=="Active").length],["activity","Activity & notes"]];
  else T=[["company","Company"],["services","Services"],["documents","Documents"],["principals","Principals"]];
  if(!T.some(t=>t[0]===st.tab))st.tab=T[0][0];
  return`<div class="tabs" role="tablist" data-c="Tabs · TabsList">${T.map(([k,l,c])=>`<button class="tab" role="tab" aria-selected="${st.tab===k}" data-tab="${k}">${l}${c?pill(c,"bad"):""}</button>`).join("")}${N(4)}</div>`}
@@ -429,7 +448,7 @@ function feed(r,f){const acts=r.activity.map(x=>({...x,type:"a"})),notes=(r.note
  if(f==="note")all=all.filter(x=>x.type==="n");else if(f&&f!=="all")all=all.filter(x=>x.type==="a"&&x.k===f);return all}
 function noteCard(n,compact){const own=n.by==="Sabine Müller"&&st.view==="uh",ed=st.nedit===n.id;
  return`<div class="notecard ${n.pinned?"pin":""}"><div class="nh"><span class="av">${n.by.split(" ").map(x=>x[0]).join("").slice(0,2)}</span><b style="font-weight:500">${n.by}</b><span class="sub">${n.w}${n.edited?" · edited":""}</span>${n.pinned?pill(I("pin","s")+"Pinned"):""}${!compact&&st.view==="uh"?`<span class="na"><button class="btn sm ghost" data-npin="${n.id}">${n.pinned?"Unpin":"Pin"}</button>${own?`<button class="btn icon ghost" style="height:28px;width:28px" data-nedit="${n.id}" aria-label="Edit note">${I("pencil","s")}</button><button class="btn icon ghost" style="height:28px;width:28px" data-ndel="${n.id}" aria-label="Delete note">${I("trash","s")}</button>`:""}</span>`:""}</div>
- ${ed?`<textarea id="nE" aria-label="Edit note">${n.text}</textarea><div class="row" style="justify-content:flex-end"><button class="btn sm" data-ncancel>Cancel</button><button class="btn sm pri" data-nsave="${n.id}">Save</button></div>`:`<p>${n.text}</p>`}</div>`}
+ ${ed?`<textarea id="nE" aria-label="Edit note">${n.text}</textarea><div class="row" style="justify-content:flex-end"><button class="btn sm" data-ncancel>Cancel</button><button class="btn sm pri" data-nsave="${n.id}">Save</button></div>`:`<p>${n.text}</p>${n.att&&n.att.length?`<div class="att">${n.att.map(a=>`<span>${I("file","s")}${a}</span>`).join("")}</div>`:""}`}</div>`}
 function docLink(x){const r=rel(),t=(x.e+" "+(x.d||"")).toLowerCase();const i=r.docs.findIndex(dd=>t.includes(dd.name.toLowerCase().split(" certificate")[0].toLowerCase()));return i>=0&&isP()?`<button class="btn sm ghost" style="padding:0;height:auto;margin-top:2px;color:var(--muted-foreground)" data-doc="${i}">${I("file","s")}Open document</button>`:""}
 function timeline(items,grouped){if(!items.length)return`<div class="empty">Nothing here yet.</div>`;let last="",h="";
  for(const x of items){if(grouped){const g=grp(x.w);if(g!==last){h+=`<li class="tg">${g}</li>`;last=g}}
@@ -443,28 +462,39 @@ function company(){
  const req=isP()?`<button class="btn sm" data-act="request" data-c="CardAction">${I("refresh","s")}Request update</button>`:"";
  const legal=`<section data-c="Card" class="card"><h2>Company${N(8)} ${ed}${req}</h2><dl data-c="FactList">${field("Company name","legalName",{req:1})}${field("Legal form","legalForm",{req:1})}${field("Industry","industry")}${field("VAT ID","vat")}${field("Tax number","tax")}${field("Commercial register","register")}${(!val("vat").v&&!val("tax").v&&!val("register").v)?`<dt></dt><dd class="miss">At least one of VAT ID, tax number or register is required</dd>`:""}${field("Short description","desc")}</dl>${src}</section>`;
  const addr=`<section data-c="Card" class="card"><h2>Address & company contact ${ed}</h2><dl data-c="FactList">${field("Address",[b.street,[b.zip,b.city].join(" "),b.country].filter(Boolean).join(", "),{req:1})}${field("Phone","phone",{req:1})}${field("E-mail","email",{req:1})}${field("Mobile","mobile")}${field("Website","website")}${field("Correspondence language","lang")}${field("Billing address","billing")}</dl><div class="src">Company channels, not a person. Personal contacts are listed below.</div></section>`;
- const bank=`<section data-c="Card" class="card full"><h2>Bank accounts${N(9)} ${!isP()?`<button class="btn sm" data-act="edit">Change bank account</button>`:""}</h2><table class="stack" data-c="Table"><thead><tr><th>Purpose</th><th>Account holder</th><th>IBAN</th><th>Bank</th><th>Valid</th><th>Status</th></tr></thead><tbody>${d.bank.map(x=>`<tr><td>${x.purpose}</td><td>${x.holder}</td><td>${x.iban}</td><td>${x.bank||"—"}</td><td>${x.from}${x.until?" – "+x.until:" – open"}</td><td>${x.status==="Pending"?`${pill(`Waiting for approval · ${x.approvals} of 2`,"warn")}${isP()&&st.view==="uh"&&x.approvals>0?` <button class="btn sm" data-act="approve">Approve</button>`:""}`:badge(x.status)}</td></tr>`).join("")}</tbody></table>${!b.hq?`<div class="src">Bank accounts are kept at head office and apply to all branches.</div>`:""}${!isP()?`<div class="src">Changes take effect after the principal approves them (four-eyes).</div>`:""}</section>`;
+ const bank=`<section data-c="Card" class="card full"><h2>Bank accounts${N(9)}${isP()?N(21):""} ${!isP()?`<button class="btn sm" data-act="edit">Change bank account</button>`:""}</h2><table class="stack" data-c="Table"><thead><tr><th>Purpose</th><th>Account holder</th><th>IBAN</th><th>Bank</th><th>Valid</th><th>Status</th></tr></thead><tbody>${d.bank.map(x=>`<tr><td>${x.purpose}</td><td>${x.holder}</td><td>${x.iban}</td><td>${x.bank||"—"}</td><td>${x.from}${x.until?" – "+x.until:" – open"}</td><td>${x.status==="Pending"?`${pill(`Waiting for approval · ${x.approvals} of 2`,"warn")}${isP()&&st.view==="uh"&&x.approvals>0?` <button class="btn sm" data-act="approve">Approve</button>`:""}`:badge(x.status)}</td></tr>`).join("")}</tbody></table>${!b.hq?`<div class="src">Bank accounts are kept at head office and apply to all branches.</div>`:""}${!isP()?`<div class="src">Changes take effect after the principal approves them (four-eyes).</div>`:""}</section>`;
  const cs=d.contacts.filter(c=>c.b===st.branch),areas=[...new Set(cs.map(c=>c.area))];
  const contacts=`<section data-c="Card" class="card full"><h2>Contacts · ${cs.length} ${!isP()?`<button class="btn sm" data-act="edit">Add contact</button>`:""}</h2>${cs.length?`<table class="stack" data-c="Table"><thead><tr><th>Name</th><th>Function</th><th>Phone</th><th>E-mail</th><th></th></tr></thead><tbody>${areas.map(a=>`<tr><td colspan="5" class="area">${a}</td></tr>${cs.filter(c=>c.area===a).map(c=>`<tr><td>${c.name} ${c.primary?pill("Primary","info"):""}</td><td>${c.fn}</td><td>${c.phone}${c.ext?` · ext. ${c.ext}`:""}</td><td>${c.email}</td><td>${c.login?pill("Has login"):""}</td></tr>`).join("")}`).join("")}</tbody></table>`:`<div class="miss">At least one contact is required for this branch.</div>`}</section>`;
  const branches=d.branches.length>1?`<section data-c="Card" class="card full"><h2>Branches · ${d.branches.length}</h2><table class="stack" data-c="Table"><thead><tr><th>Branch</th><th>Address</th><th>Phone</th><th>Onboarding</th><th></th></tr></thead><tbody>${d.branches.map(x=>`<tr><td>${x.name}${x.hq?" "+pill("HQ"):""}</td><td>${x.street}, ${x.zip} ${x.city}</td><td>${x.phone}</td><td>${badge(x.onboarding)}</td><td>${x.id===st.branch?pill("Viewing"):`<button class="btn sm" data-br="${x.id}">Open</button>`}</td></tr>`).join("")}</tbody></table></section>`:"";
  const note=!b.hq?`<div data-c="Alert" class="banner mut full" style="margin:0"><p>Viewing branch <b>${b.name}</b>. Grey values are inherited from head office until the branch overrides them.</p></div>`:"";
- return`<div class="grid">${note}${legal}${addr}${bank}${contacts}${branches}</div>`}
+ return`<div class="grid">${note}${legal}${addr}${bank}${internalSections()}${contacts}${branches}</div>`}
 
 function services(){
  const d=st.d,b=br(),mp=st.view==="nw"?"nw":"uh";
  const sv=d.services.filter(x=>x.b===st.branch&&(isP()?x.mp===mp:true));
  const tr=val("travel").v,inhT=val("travel").inh;
- return`<div class="grid"><section data-c="Card" class="card full"><h2>Services ${isP()?"in the "+rel().short+" marketplace":"in all marketplaces"}${N(11)}</h2>${sv.length?`<table class="stack" data-c="Table"><thead><tr>${!isP()?"<th>Marketplace</th>":""}<th>Category</th><th>Service</th><th>Pricing</th><th>Price</th><th>Available</th></tr></thead><tbody>${sv.map(x=>`<tr>${!isP()?`<td>${x.mp==="uh"?"Urban Habitat":"Nordwohn AG"}</td>`:""}<td>${x.cat}</td><td>${x.svc}</td><td>${x.pricing||"—"}</td><td>${x.price||"—"}</td><td>${x.av?"Yes":"No"}</td></tr>`).join("")}</tbody></table>`:`<div class="miss">At least one service is required.</div>`}</section>
+ return`<div class="grid"><section data-c="Card" class="card full"><h2>Services ${isP()?"in the "+rel().short+" marketplace":"in all marketplaces"}${N(11)}</h2>${sv.length?`<table class="stack" data-c="Table"><thead><tr>${!isP()?"<th>Marketplace</th>":""}<th>Category</th><th>Service</th><th>Pricing</th><th>Price</th><th>Available</th></tr></thead><tbody>${sv.map(x=>`<tr>${!isP()?`<td>${x.mp==="uh"?"Urban Habitat":"Nordwohn AG"}</td>`:""}<td>${x.cat}</td><td>${x.svc}</td><td>${/contract/i.test(x.pricing||"")&&isP()?`<button class="lnk" data-tab="contracts">${x.pricing}</button>`:(x.pricing||"—")}</td><td>${x.price||"—"}</td><td>${x.av?"Yes":"No"}</td></tr>`).join("")}</tbody></table>`:`<div class="miss">At least one service is required.</div>`}</section>
  <section data-c="Card" class="card"><h2>Coverage & availability</h2><dl data-c="FactList">${field("Servicing regions",(d.regions[st.branch]||[]).join("<br>"),{req:1})}${field("Service languages",(d.languages[st.branch]||[]).join("<br>"))}${field("Available",b.available==null?null:b.available?"Yes":"No (set by supplier)")}${field("24/7 reachable",b.h24==null?null:b.h24?"Yes":"No")}${field("Business hours","hours")}</dl></section>
  ${tr?`<section data-c="Card" class="card"><h2>Travel flat rates</h2><dl class="${inhT?"inh":""}"><dt>&lt; 10 km</dt><dd>${tr[0]} €</dd><dt>10–50 km</dt><dd>${tr[1]} €</dd><dt>&gt; 50 km</dt><dd>${tr[2]} €</dd></dl></section>`:""}
  ${d.certs.filter(c=>c.b===st.branch).length?`<section data-c="Card" class="card"><h2>Certificates</h2><div class="list">${d.certs.filter(c=>c.b===st.branch).map(c=>`<div><div>${c.name}<div class="sub">valid until ${c.until}</div></div>${badge(c.status)}</div>`).join("")}</div></section>`:""}</div>`}
 
 function compliance(){
  const r=rel();
- return`<div class="grid"><section data-c="Card" class="card full"><h2>Required documents · ${r.short} requirements${N(12)}${N(17)}</h2><table class="stack" data-c="Table"><thead><tr><th>Document</th><th>Category</th><th>Valid until</th><th>Check</th><th>Status</th><th></th></tr></thead><tbody>${r.docs.map((x,i)=>`<tr class="click" tabindex="0" data-doc="${i}"><td>${I("file","s")} ${x.name}</td><td>${x.cat}</td><td>${x.until||"—"}</td><td>${x.check}</td><td>${badge(x.status)}</td><td class="sub">${I("chev","s")}</td></tr>`).join("")}</tbody></table></section>
- <section data-c="Card" class="card full"><h2>Contracts & single price agreements</h2>${r.contracts.length?`<table class="stack" data-c="Table"><thead><tr><th>Number</th><th>Type</th><th>Title</th><th>Valid</th><th>Status</th></tr></thead><tbody>${r.contracts.map(c=>`<tr><td>${c.no}</td><td>${c.type}</td><td>${c.title}</td><td>${c.from} – ${c.until}</td><td>${badge(c.status)}</td></tr>`).join("")}</tbody></table>`:`<div class="empty">No contracts yet.</div>`}</section>
+ return`<div class="grid"><section data-c="Card" class="card full"><h2>Required documents · ${r.short} requirements${N(12)}${N(17)}${(()=>{const NOW=new Date("2026-12-01");const nx=r.docs.filter(x=>x.until&&new Date(x.until)>NOW).sort((a,b)=>new Date(a.until)-new Date(b.until))[0];return nx?`<span class="sub" style="margin-left:auto;font-weight:400">Next expiry: ${nx.name} · ${nx.until}</span>`:""})()}</h2><table class="stack" data-c="Table"><thead><tr><th>Document</th><th>Category</th><th>Valid until</th><th>Check</th><th>Status</th><th></th></tr></thead><tbody>${r.docs.map((x,i)=>`<tr class="click" tabindex="0" data-doc="${i}"><td>${I("file","s")} ${x.name}</td><td>${x.cat}</td><td>${x.until||"—"}</td><td>${x.check}</td><td>${badge(x.status)}</td><td class="sub">${I("chev","s")}</td></tr>`).join("")}</tbody></table></section>
  ${r.consents.length?`<section data-c="Card" class="card full"><h2>Consents</h2><div class="list">${r.consents.map(c=>`<div><div>${c[0]}</div><div class="sub">${c[1]} · ${c[2]}</div></div>`).join("")}</div></section>`:""}</div>`}
 
+function gcTable(){const r=rel(),own=st.view==="uh",sup=r.status==="Blocked"||r.status==="Inactive";
+ return`<div style="margin:8px 0 4px 16px" data-c="Table · group companies">${N(14)}<table class="stack"><thead><tr><th>Group company</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>${r.groups.map((g,i)=>`<tr><td>${g.co}</td><td>${g.role}</td><td>${sup?pill(r.status+" · supplier level",stChip(r.status)):badge(g.status)}${g.reason&&!sup?`<div class="sub">${g.reason} · since ${g.since}</div>`:""}</td><td>${own&&!sup?(g.status==="Blocked"?`<button class="btn sm" data-act="unblockco" data-i="${i}">Unblock</button>`:`<button class="btn sm dan" data-act="blockco" data-i="${i}">Block</button>`):""}</td></tr>`).join("")}</tbody></table></div>`}
+const lockChip=()=>`<span class="chip lock">${I("lock","s")}Only visible to ${rel().short}</span>`;
+function internalSections(){if(!isP())return"";const r=rel(),own=st.view==="uh";
+ const acc=`<section data-c="Card · internal" class="card int full"><h2>Accounting${N(13)}${lockChip()}</h2>${r.groups.length?`<dl data-c="FactList" style="margin-bottom:12px"><dt>Business partner no.</dt><dd>${r.bp||"—"}<span class="ro">SAP</span></dd><dt>ERP sync</dt><dd>${r.erp||"—"}</dd></dl><table class="stack" data-c="Table"><thead><tr><th>Group company</th><th>ERP</th><th>Role</th><th>Creditor no.</th><th>Debtor no.</th></tr></thead><tbody>${r.groups.map(g=>`<tr><td>${g.co}</td><td>${g.erp}</td><td>${g.role}</td><td>${g.cred||"—"}<span class="ro">SAP</span></td><td>${g.deb||"—"}${g.deb?'<span class="ro">SAP</span>':""}</td></tr>`).join("")}</tbody></table>${r.sepa.length?`<div class="area">SEPA mandates</div>${r.sepa.map(x=>`<div class="row" style="justify-content:space-between"><span>${x.ref}<span class="sub"> · ${x.co} · since ${x.since}</span></span>${badge(x.status)}</div>`).join("")}`:""}<div class="src">Numbers come from SAP and are read-only here. Status per company is shown under the header.</div>`:`<div class="empty">Business partner and creditor numbers are created when the prospect is approved.</div>`}</section>`;
+ const cls=[["Segmentation",r.segmentation],["Premium",r.premium==null?null:r.premium?"Yes":"No"],["ID no. 2",r.id2],["Team code",r.teamCode]].filter(x=>x[1]);
+ const clsC=`<section data-c="Card · internal" class="card int"><h2>Classification${lockChip()}</h2>${cls.length?`<dl data-c="FactList">${cls.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`:`<div class="empty">Not classified yet.</div>`}${own?`<div class="row" style="margin-top:12px"><button class="btn sm" data-act="editcls">${I("pencil","s")}Edit</button></div>`:""}</section>`;
+ const fld=`<section data-c="Card · internal" class="card int"><h2>Additional fields${lockChip()}</h2>${r.fields.filter(f=>f[2]!=="Supplier").length?`<dl data-c="FactList">${r.fields.filter(f=>f[2]!=="Supplier").map(f=>`<dt>${f[0]}</dt><dd>${f[1]}<div class="sub">${f[2]}</div></dd>`).join("")}</dl>`:`<div class="empty">No fields defined by ${r.short}.</div>`}</section>`;
+ return acc+clsC+fld}
+function daysLeft(u){return Math.round((new Date(u)-new Date("2026-12-01"))/864e5)}
+function contracts(){const r=rel();
+ return`<div class="grid"><section data-c="Card" class="card full"><h2>Contracts & single price agreements · ${r.contracts.length}${N(19)}</h2>${r.contracts.length?`<table class="stack" data-c="Table"><thead><tr><th>Number</th><th>Type</th><th>Title</th><th>Valid</th><th>Days left</th><th>Status</th><th></th></tr></thead><tbody>${r.contracts.map(c=>{const dl=daysLeft(c.until);return`<tr class="click" tabindex="0" data-act="contract"><td>${c.no}${c.no==="FWK-2024-0047"?`<div class="sub">${I("file","s")} Framework_FWK-2024-0047.pdf</div>`:""}</td><td>${c.type}</td><td>${c.title}</td><td>${c.from} – ${c.until}</td><td class="${dl<=30?"miss":""}">${dl<0?"expired":dl}</td><td>${badge(c.status)}</td><td class="sub">${I("chev","s")}</td></tr>`}).join("")}</tbody></table>`:`<div class="empty">No contracts yet. Contracts are sent after approval.</div>`}</section></div>`}
 function internal(){
  const r=rel(),own=st.view==="uh";
  const cls=[["Segmentation",r.segmentation],["Premium",r.premium==null?null:r.premium?"Yes":"No"],["ID no. 2",r.id2],["Team code",r.teamCode],["ERP sync",r.erp]].filter(x=>x[1]);
@@ -476,7 +506,7 @@ function internal(){
  ${r.sepa.length||r.rented.length?`<section data-c="Card" class="card full"><h2>Debtor data</h2>${r.sepa.map(s=>`<div class="list"><div><div>SEPA mandate ${s.ref}<div class="sub">${s.co} · since ${s.since}</div></div>${badge(s.status)}</div></div>`).join("")}${r.rented.length?`<div class="later"><div class="area">Rented objects · later (nice-to-have)</div>${r.rented.map(x=>`<div class="sub">${x.ref} · ${x.obj}</div>`).join("")}</div>`:""}</section>`:""}</div>`}
 
 function activity(){const r=rel(),f=st.af||"all",items=feed(r,f);
- const comp=st.view==="uh"?`<div class="composer" data-c="Textarea + Button"><label for="nT" class="row" style="justify-content:space-between;font-weight:500">Add internal note <span class="chip lock">${I("lock","s")}Only visible to ${r.short}</span></label><textarea id="nT" rows="2"></textarea><div class="cf"><label class="radio" style="font-size:13px"><input type="checkbox" id="nP"> Pin to the top of the profile</label><button class="btn pri sm" id="nAdd" data-addnote style="margin-left:auto" disabled>Add note</button></div></div>`:"";
+ const comp=st.view==="uh"?`<div class="composer" data-c="Textarea + Button"><label for="nT" class="row" style="justify-content:space-between;font-weight:500">Add internal note <span class="chip lock">${I("lock","s")}Only visible to ${r.short}</span></label><textarea id="nT" rows="2"></textarea><div class="cf"><label class="radio" style="font-size:13px"><input type="checkbox" id="nP"> Pin to the top of the profile</label><button class="btn sm ghost" data-act="attach">${I("file","s")}Attach file</button><button class="btn pri sm" id="nAdd" data-addnote style="margin-left:auto" disabled>Add note</button></div></div>`:"";
  const pins=(r.notes||[]).filter(n=>n.pinned);
  return`<section data-c="Card" class="card">${comp}${pins.length&&f==="all"?`<h5 style="margin:0 0 8px;font-size:13px;font-weight:500;color:var(--muted-foreground)">Pinned</h5><div style="display:grid;gap:8px;margin-bottom:18px">${pins.map(n=>noteCard(n,false)).join("")}</div>`:""}
  <div class="filt" role="group" aria-label="Filter" data-c="ToggleGroup">${[["all","All"],["note","Notes"],["status","Status"],["doc","Documents"],["data","Data changes"]].map(([k,l])=>`<button aria-pressed="${f===k}" data-af="${k}">${l}</button>`).join("")}</div>${N(18)}
@@ -484,26 +514,36 @@ function activity(){const r=rel(),f=st.af||"all",items=feed(r,f);
 
 function documents(){const r=st.d.rel.uh;return`<div class="grid"><section data-c="Card" class="card full"><h2>Documents requested by Urban Habitat <button class="btn sm">Upload</button></h2><table class="stack" data-c="Table"><thead><tr><th>Document</th><th>Valid until</th><th>Status</th></tr></thead><tbody>${r.docs.map(x=>`<tr><td>${x.name}</td><td>${x.until||"—"}</td><td>${badge(x.status==="Declined"?"Declined":x.status)}</td></tr>`).join("")}</tbody></table><div class="src">The check result and reviewer notes for declined documents are shown in the request, not here.</div></section></div>`}
 
-function principals(){const d=st.d,u=d.rel.uh,n=d.rel.nw;const row=(r,stage)=>`<div><div><b>${r.principal}</b><div class="sub">${stage}</div></div><button class="btn sm">Open requests</button></div>`;
- return`<section data-c="Card" class="card"><h2>Principals you work with${N(15)}</h2><div class="list">${row(u,d.stage==="Prospect"?"Onboarding in progress":"Supplier")}${d.stage==="Prospect"?"":row(n,"Supplier")}</div><div class="src">Status, reasons, numbers and notes of each principal stay with that principal.</div></section>`}
+function supStatus(r,prospect){if(prospect)return{b:pill("Onboarding in progress","info"),t:"Complete your profile and upload the requested documents.",a:"",tone:""};
+ if(r.status==="Blocked"&&r.auto)return{b:pill("Blocked","bad"),t:`No new orders. Required document missing: ${r.reason.replace("Missing document: ","")}. Upload a valid document and the block is lifted automatically.`,a:`<button class="btn sm pri" data-tab="documents">Upload document</button>`,tone:"bad"};
+ if(r.status==="Blocked")return{b:pill("Blocked","bad"),t:`No new orders from ${r.principal}. Reason: ${r.reason}. Contact them for details.`,a:`<button class="btn sm" data-act="chat">${I("chat","s")}Chat with ${r.short}</button>`,tone:"bad"};
+ if(r.status==="Inactive")return{b:pill(`Paused until ${r.until}`),t:`Reason: ${r.reason}. Orders resume automatically on ${r.until}.`,a:"",tone:"mut"};
+ const bl=(r.groups||[]).filter(g=>g.status==="Blocked");
+ return{b:pill("Active","ok"),t:bl.length?bl.map(g=>`Blocked for ${g.co} · ${g.reason.replace(/\s*\(.*\)/,"")}`).join("<br>"):"",a:"",tone:bl.length?"warn":""}}
+function principals(){const d=st.d,u=d.rel.uh,n=d.rel.nw,pr=d.stage==="Prospect";
+ const row=(r,p)=>{const x=supStatus(r,p);return`<div style="display:block"><div class="row" style="justify-content:space-between"><b>${r.principal}</b>${x.b}</div>${x.t?`<div class="sub" style="margin-top:4px;${x.tone==="bad"?"color:var(--destructive)":x.tone==="warn"?"color:var(--warning)":""}">${x.t}</div>`:""}<div class="row" style="margin-top:8px">${x.a}<button class="btn sm">Open requests</button></div></div>`};
+ return`<section data-c="Card" class="card"><h2>Principals you work with${N(15)}</h2><div class="list">${row(u,pr)}${n&&!pr?row(n,false):""}</div><div class="src">You see your status with each principal and the reason category. Internal comments, numbers and notes stay with the principal.</div></section>`}
 
 const NOTES={
  1:"One answer first: can we order from this supplier right now? Combines relation status, per group company blocks, inactivity and onboarding into one line. Reasons below, issues in one line after.",
  2:"Relation data (role, business partner no., owner) is principal-internal. It sits in the header because it is needed on every visit, marked with the lock.",
  3:"Branch switcher only appears with more than one associate. It changes Company and Services. Compliance, Internal and Activity belong to the whole supplier.",
- 4:"Tabs split monitoring (Overview) from lookup (Company, Services, Compliance, Internal). Overview is exception-driven and short when all is fine.",
+ 4:"No Overview tab. Header = verdict, Open tasks = what to do, tabs = full detail. Each fact lives in one place. Profile opens on Company, the most frequent lookup. Badge counts use one definition: documents that need review, contracts that are not active.",
  5:"Block and Unblock always need a reason and are logged in Activity. Automatic blocks cannot be lifted by hand; they lift when the cause is fixed.",
  6:"Owner is always a person, grouped by team in the picker. There is no option to assign a team (LYNK-115).",
- 7:"Open tickets for this supplier, with the action in place. Empty state is explicit, not a blank card.",
+ 7:"Open tasks sit between header and tabs, visible on every tab. Max 3 by urgency, +n more. The block disappears when there is nothing to do, so a healthy supplier stays calm.",
  8:"Supplier-maintained data shows who confirmed it and when. The principal requests updates instead of editing (LYNK-30, LYNK-32).",
  9:"Bank accounts with validity and four-eyes status in one row. Corner case: the old payout account expired yesterday and the new one is not approved yet.",
- 10:"Supplier view: same shared data, no internal data. Edit lives on each section; bank changes need principal approval.",
+ 10:"Supplier view: same shared data plus its own status per principal (note 15); no internal data. Edit lives on each section; bank changes need principal approval.",
  11:"Principal sees services and prices of its own marketplace only. The supplier sees all marketplaces.",
  12:"Documents and contracts are relation data: each principal sets its own requirements. Compare Urban Habitat and Nordwohn.",
- 13:"Data sovereignty (LYNK-105): switch to Nordwohn to see the same supplier with a different status, numbers, owner and notes.",
- 14:"Group companies mirror SAP company codes: role, creditor and debtor number and status per company. Blocking one company does not block the others.",
- 15:"Open question for PO: does the supplier see that a principal blocked them, and with which reason?",
+ 13:"Accounting numbers are read-only from SAP (tag). Data sovereignty (LYNK-105): switch to Nordwohn to see the same supplier with a different status, numbers, owner and notes.",
+ 14:"Opened from the verdict line: status per group company with Block/Unblock per row. Group companies mirror SAP company codes: role, creditor and debtor number and status per company. Blocking one company does not block the others.",
+ 15:"Decision: the supplier sees its status with each principal. Shown: Blocked / Paused until / blocked for a group company, the reason category and what to do (upload, chat). Never shown: the internal comment, who blocked, numbers, owner, notes.",
 18:"One timeline for system events and internal notes, newest first, grouped by month. Dot colour follows the status tokens: red blocked/expired, amber requests and reminders, green resolved/approved, blue data changes, grey system. Notes: author edits and deletes own notes (logged), anyone pins. Pinned notes also show under the header.",
+ 21:"No Internal tab: content is placed where the PM looks for it, not by who may see it. Group company status under the verdict; numbers, classification and additional fields in Company; internal files as note attachments; contract PDF in Contracts. Internal sections carry a lock and a tinted background; the supplier portal never loads them.",
+ 19:"Contracts have their own tab: own life cycle and story (LYNK-44). A row opens the contract in Contract Management. Days left turn red under 30. Header issue links and Services prices link here.",
+ 20:"Contact opens a popover: company phone and e-mail, primary contact, accounting and emergency, with copy. All contacts lives in the Company tab.",
  16:"The whole row opens the ticket in a side panel (existing TicketDrawer, shadcn Sheet). The profile stays visible; another row swaps the panel. Quick actions (Remind, Approve) run directly; Renew opens the panel. Same pattern as the Dashboard.",
  17:"Each document opens a full-screen review lightbox in the same tab: preview, facts, history and the decision. Approve, Request update (reason shared with the supplier) or Reject (final). Document x of y with auto-advance, like onboarding. Open in new tab is secondary, for reading and printing."};
 
@@ -512,7 +552,7 @@ function tref(t){const r=rel();if(/Framework Contract|FWK/.test(t.t))return{k:"c
 function meta(x){return{file:x.name.replace(/[^A-Za-z0-9]+/g,"_")+".pdf",by:x.status==="Missing"?"—":"Laura Heinz",at:x.from||(x.status==="Missing"?"—":"12 Mar 2026"),req:`Required by ${rel().short} for all suppliers in Construction`,
  hist:x.hist||(x.status==="Missing"?[["20 Nov 2026","Requested from supplier"]]:[["12 Mar 2026","Uploaded by Laura Heinz"],...(x.status==="Approved"?[["14 Mar 2026","Approved by Sabine Müller"]]:[]),...(x.status==="Declined"?[["02 Oct 2026","Declined by Sabine Müller · signature missing"]]:[]),...(x.status==="Expiring"?[["01 Dec 2026","Reminder sent automatically"]]:[]),...(x.fourEyes?[["28 Nov 2026","First approval by Jonas Becker"]]:[])])}}
 function ticketPanel(){const r=rel(),t=r.tickets[st.tk];if(!t)return"";const ref=tref(t);let obj="";
- if(ref.k==="contract"&&ref.c){const c=ref.c;obj=`<div class="obj"><div class="row" style="justify-content:space-between"><b>${c.no}</b>${badge(c.status)}</div><dl><dt>Type</dt><dd>${c.type}</dd><dt>Title</dt><dd>${c.title}</dd><dt>Valid</dt><dd>${c.from} – ${c.until}</dd></dl><div class="row"><button class="btn sm" data-tab="compliance" data-closetk>Open in Compliance</button></div></div>`}
+ if(ref.k==="contract"&&ref.c){const c=ref.c;obj=`<div class="obj"><div class="row" style="justify-content:space-between"><b>${c.no}</b>${badge(c.status)}</div><dl><dt>Type</dt><dd>${c.type}</dd><dt>Title</dt><dd>${c.title}</dd><dt>Valid</dt><dd>${c.from} – ${c.until}</dd></dl><div class="row"><button class="btn sm" data-tab="contracts" data-closetk>Open in Contracts</button></div></div>`}
  if(ref.k==="bank"){const b=st.d.bank.filter(x=>x.purpose==="Payout");obj=`<div class="obj"><b>Payout account change</b>${b.map(x=>`<div class="row" style="justify-content:space-between"><span>${x.bank}<div class="sub">${x.iban} · ${x.from}${x.until?" – "+x.until:" – open"}</div></span>${x.status==="Pending"?pill(`Waiting · ${x.approvals} of 2`,"warn"):badge(x.status)}</div>`).join("")}<div class="sub">First approval by Jonas Becker on 28 Nov 2026. Second approval must come from another person.</div></div>`}
  if(ref.k==="doc"){const x=r.docs[ref.i];obj=`<div class="obj"><div class="row" style="justify-content:space-between"><span class="row">${I("file","s")}<b>${x.name}</b></span>${badge(x.status)}</div><dl><dt>Category</dt><dd>${x.cat}</dd><dt>Valid until</dt><dd>${x.until||"—"}</dd><dt>Check</dt><dd>${x.check}</dd></dl><div class="row"><button class="btn sm pri" data-doc="${ref.i}">Open document</button></div></div>`}
  if(ref.k==="onb")obj=`<div class="obj"><b>Onboarding application</b><div class="sub">5 of 9 steps completed · documents waiting for review</div><div class="row"><button class="btn sm pri" data-act="review">Open review</button></div></div>`;
@@ -550,9 +590,9 @@ function render(){
  $("#views").innerHTML=VIEWS.map(([k,l])=>`<button aria-pressed="${v===k}" data-view="${k}">${l}</button>`).join("");
  $("#scenDesc").innerHTML=`<b>${SCEN[st.scen].t}.</b> ${SCEN[st.scen].d}${v==="nw"?" In the Nordwohn view the scenario only changes shared supplier data; Nordwohn's own relation stays as is.":""}`;
  if(!st.d.branches.some(b=>b.id===st.branch))st.branch=st.d.branches[0].id;
- const body={overview,company,services,compliance,internal,activity,documents,principals};
+ const body={contracts,company,services,compliance,internal,activity,documents,principals};
  if(v==="nw"&&!st.d.rel.nw){a.innerHTML=`<div class="crumb">Suppliers</div><section data-c="Card" class="card"><div class="empty">BauParts GmbH has no relationship with Nordwohn AG. Nordwohn cannot find or open this profile, not even the shared company data. ${N(13)}</div></section>`;$("#wrap").classList.toggle("withnotes",st.notes);$("#notesList").innerHTML=`<li><span class="n">13</span><span>${NOTES[13]}</span></li>`;$("#dlg").innerHTML="";return}
- a.innerHTML=header()+tabs()+`<div role="tabpanel">${body[st.tab]()}</div>`;
+ a.innerHTML=header()+tasksBlock()+tabs()+`<div role="tabpanel">${body[st.tab]()}</div>`;
  $("#wrap").classList.toggle("withnotes",st.notes);
  const used=[...new Set([...a.querySelectorAll(".n")].map(x=>+x.dataset.n))].sort((x,y)=>x-y);
  $("#notesList").innerHTML=used.length?used.map(k=>`<li class="${st.hl===k?"hl":""}"><span class="n">${k}</span><span>${NOTES[k]}</span></li>`).join(""):"<li>No notes on this tab.</li>";
@@ -595,13 +635,18 @@ function submit(){const r=rel(),k=st.dlg.k,R=$("#fR")?.value,C=$("#fC")?.value,U
  if(k==="request"){r.activity.unshift({w:today,who:"Sabine Müller",e:"Data update requested",d:C||"",k:"data"})}
  st.dlg=null;render()}
 
-document.addEventListener("click",e=>{const t=e.target.closest("button,[data-close],[data-tk],[data-doc],[data-lbclose]");if(!t)return;
+document.addEventListener("click",e=>{const t=e.target.closest("button,[data-close],[data-tk],[data-doc],[data-lbclose],tr[data-act]");if(!t)return;
  if(t.dataset.lbclose!==undefined){if(e.target===t||t.tagName==="BUTTON"){const back=st.lb.i;st.lb=null;render();document.querySelector(`[data-doc="${back}"]`)?.focus();}return}
  if(t.dataset.lbnav){const n=rel().docs.length;st.lb={i:(st.lb.i+ +t.dataset.lbnav+n)%n,mode:null};return render()}
  if(t.dataset.lbmode!==undefined){st.lb.mode=t.dataset.lbmode||null;st.lb.msg=null;return render()}
  if(t.dataset.lbok){return lbDecide(t.dataset.lbok)}
  if(t.dataset.lbact==="upload"){st.lb.mode="upload";return render()}
-if(t.dataset.addnote!==undefined){const r=rel(),tx=$("#nT").value.trim();if(!tx)return;r.notes.unshift({id:"n"+Date.now(),text:tx,by:"Sabine Müller",w:today,pinned:$("#nP").checked});return render()}
+if(t.dataset.gc!==undefined){st.gc=!st.gc;return render()}
+ if(t.dataset.alltasks!==undefined){st.allTasks=!st.allTasks;return render()}
+ if(t.dataset.act==="contact"){st.pop=!st.pop;st.more=false;return render()}
+ if(t.dataset.act==="copy"){st.pop=false;st.toast="Copied to clipboard.";return render()}
+ if(t.dataset.closepop!==undefined){st.pop=false;st.tab="company";return render()}
+ if(t.dataset.addnote!==undefined){const r=rel(),tx=$("#nT").value.trim();if(!tx)return;r.notes.unshift({id:"n"+Date.now(),text:tx,by:"Sabine Müller",w:today,pinned:$("#nP").checked});return render()}
  if(t.dataset.npin){const n=rel().notes.find(n=>n.id===t.dataset.npin);n.pinned=!n.pinned;return render()}
  if(t.dataset.nedit){st.nedit=t.dataset.nedit;render();$("#nE")?.focus();return}
  if(t.dataset.ncancel!==undefined){st.nedit=null;return render()}
@@ -616,20 +661,20 @@ if(t.dataset.addnote!==undefined){const r=rel(),tx=$("#nT").value.trim();if(!tx)
  if(t.dataset.tk!==undefined){st.tk=+t.dataset.tk;return render()}
  if(t.dataset.closetk!==undefined){const back=st.tk;st.tk=null;if(t.dataset.tab)st.tab=t.dataset.tab;render();document.querySelector(`[data-tk="${back}"]`)?.focus();return}
  if(t.dataset.doc!==undefined&&!t.dataset.act){st.tk=null;st.lb={i:+t.dataset.doc,mode:null};return render()}
- if(t.dataset.view){st.view=t.dataset.view;st.more=false;st.tk=null;st.lb=null;st.tab=st.view==="sup"?"company":"overview";return render()}
- if(t.dataset.tab){st.tab=t.dataset.tab;st.more=false;st.tk=null;return render()}
+ if(t.dataset.view){st.view=t.dataset.view;st.more=false;st.tk=null;st.lb=null;st.tab="company";return render()}
+ if(t.dataset.tab){st.tab=t.dataset.tab;st.more=false;st.pop=false;st.tk=null;return render()}
  if(t.dataset.br){st.branch=t.dataset.br;return render()}
  if(t.dataset.af){st.af=t.dataset.af;return render()}
  if(t.dataset.n){st.notes=true;$("#notesT").checked=true;st.hl=+t.dataset.n;render();return}
  if("owner" in t.dataset){const r=rel();r.owner=t.dataset.owner||null;r.ownerTeam=t.dataset.team||null;r.activity.unshift({w:today,who:"Sabine Müller",e:t.dataset.owner?"Owner set to "+t.dataset.owner:"Owner removed",d:"",k:"data"});st.dlg=null;return render()}
  if("close" in t.dataset&&(e.target===t||t.tagName==="BUTTON")){st.dlg=null;return render()}
- const a=t.dataset.act;if(!a){if(st.more){st.more=false;render()}return}
+ const a=t.dataset.act;if(!a){if(st.more||st.pop){st.more=false;st.pop=false;render()}return}
  if(a==="more"){st.more=!st.more;return render()}
  st.more=false;
  if(["block","blockco","unblock","unblockco","inactive","request","owner"].includes(a)){st.dlg={k:a,i:t.dataset.i};return render()}
  if(a==="reactivate"){const r=rel();r.status="Approved";r.activity.unshift({w:today,who:"Sabine Müller",e:"Reactivated manually",d:"",k:"status"});return render()}
  if(a==="approve"){const b=st.d.bank.find(x=>x.status==="Pending");b.status="Approved";b.approvals=2;rel().activity.unshift({w:today,who:"Sabine Müller",e:"New payout account approved (second approval)",d:b.bank,k:"data"});rel().tickets=rel().tickets.filter(x=>!x.t.startsWith("IBAN"));return render()}
- const info={newtab:["Open in new tab","Opens the PDF in a new browser tab for reading, printing or side-by-side comparison. The decision stays in the lightbox."],renew:["Renew contract","Opens the renewal flow (existing RenewalReviewCard) with the contract prefilled."],chat:["Chat","Opens the chat dock with this relationship (existing behaviour)."],contact:["Contact","Shows company phone and e-mail plus the primary contact, with copy buttons."],review:["Review application","Opens the onboarding review (existing ProspectReview screen)."],edit:["Edit","Supplier edits this section in place. Sensitive fields (bank, legal data) create a change request for the principal."]}[a];
+ const info={editcls:["Edit classification","Inline edit of segmentation, premium, ID no. 2 and team code. Changes are logged in Activity & notes."],attach:["Attach file","Adds a file to the note, e.g. an audit report. Only visible to this principal."],contract:["Open contract","Opens the contract in Contract Management (existing screen), where Renew and Terminate live. No second contract screen in the profile."],newtab:["Open in new tab","Opens the PDF in a new browser tab for reading, printing or side-by-side comparison. The decision stays in the lightbox."],renew:["Renew contract","Opens the renewal flow (existing RenewalReviewCard) with the contract prefilled."],chat:["Chat","Opens the chat dock with this relationship (existing behaviour)."],contact:["Contact","Shows company phone and e-mail plus the primary contact, with copy buttons."],review:["Review application","Opens the onboarding review (existing ProspectReview screen)."],edit:["Edit","Supplier edits this section in place. Sensitive fields (bank, legal data) create a change request for the principal."]}[a];
  if(info){st.dlg={k:"info",t:info[0],b:info[1]};render()}});
 document.addEventListener("change",e=>{if(e.target.id==="brSel"){st.branch=e.target.value;render()}else validate()});
 document.addEventListener("input",validate);
@@ -637,9 +682,9 @@ document.addEventListener("submit",e=>{e.preventDefault();submit()});
 document.addEventListener("keydown",e=>{
  if(e.key==="Escape"){if(st.dlg){st.dlg=null;return render()}if(st.lb){const b=st.lb.i;st.lb=null;render();document.querySelector(`[data-doc="${b}"]`)?.focus();return}if(st.tk!=null){const b=st.tk;st.tk=null;render();document.querySelector(`[data-tk="${b}"]`)?.focus();return}}
  if(st.lb&&!st.lb.mode&&(e.key==="ArrowRight"||e.key==="ArrowLeft")&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){const n=rel().docs.length;st.lb={i:(st.lb.i+(e.key==="ArrowRight"?1:-1)+n)%n,mode:null};return render()}
- if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-tk],tr[data-doc]")){e.preventDefault();e.target.click()}});
+ if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-tk],tr[data-doc],tr[data-act]")){e.preventDefault();e.target.click()}});
 $("#scen").innerHTML=Object.entries(SCEN).map(([k,v],i)=>`<option value="${k}">${i+1}. ${v.t}</option>`).join("");
-$("#scen").addEventListener("change",e=>{st.scen=e.target.value;st.d=build(st.scen);st.more=false;st.tk=null;st.lb=null;render()});
+$("#scen").addEventListener("change",e=>{st.scen=e.target.value;st.d=build(st.scen);st.more=false;st.tk=null;st.lb=null;st.gc=false;render()});
 $("#reset").addEventListener("click",()=>{st.d=build(st.scen);st.tk=null;st.lb=null;render()});
 $("#compT").addEventListener("change",e=>document.body.classList.toggle("comp",e.target.checked));
 $("#notesT").addEventListener("change",e=>{st.notes=e.target.checked;st.hl=null;render()});
