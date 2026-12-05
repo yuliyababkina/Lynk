@@ -260,7 +260,7 @@ export function ProspectReview({
                 // this section without leaving the step.
                 !decided && company.status !== "fix" && !companyFixing ? (
                   <Button variant="ghost" onClick={() => setCompanyFixing(true)}>
-                    {t("Request a change")}
+                    {t("Request update")}
                   </Button>
                 ) : undefined
               }
@@ -680,7 +680,7 @@ function DocActionBar({
             </Button>
           )}
           <Button variant="ghost" size="sm" onClick={onRequestChange}>
-            <AlertTriangle className="w-4 h-4" /> {t("Request a change")}
+            <AlertTriangle className="w-4 h-4" /> {t("Request update")}
           </Button>
         </div>
       )}

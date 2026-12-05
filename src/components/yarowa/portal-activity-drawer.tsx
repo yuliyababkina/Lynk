@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { DetailDrawer } from "@/components/yarowa/detail-drawer";
 import { DocumentMetadataForm } from "@/components/yarowa/document-metadata-form";
 import { CompactDropzone } from "@/components/yarowa/compact-dropzone";
-import { FilePreviewLightbox } from "@/components/yarowa/file-preview-lightbox";
+import { FilePreview } from "@/components/yarowa/document-review";
 import { MockDocumentPage } from "@/components/yarowa/mock-document-page";
 import { PdfCanvas } from "@/components/yarowa/pdf-canvas";
 import { toast } from "@/lib/toast";
@@ -212,9 +212,9 @@ function SubmittedDocument({ supplierId, docName }: { supplierId: string; docNam
           </Button>
         </div>
         {zoomed && (
-          <FilePreviewLightbox fileName={docName} onClose={() => setZoomed(false)}>
+          <FilePreview fileName={docName} onClose={() => setZoomed(false)}>
             <MockDocumentPage documentName={docName} />
-          </FilePreviewLightbox>
+          </FilePreview>
         )}
       </>
     );
@@ -276,7 +276,7 @@ function SubmittedDocument({ supplierId, docName }: { supplierId: string; docNam
         </Button>
       </div>
       {zoomed && (
-        <FilePreviewLightbox
+        <FilePreview
           fileUrl={doc.fileUrl}
           fileName={doc.documentName}
           onClose={() => setZoomed(false)}
@@ -288,7 +288,7 @@ function SubmittedDocument({ supplierId, docName }: { supplierId: string; docNam
             issuingInstitution={doc.issuingInstitution}
             expiry={doc.doesNotExpire ? "No expiry" : doc.expiryDate}
           />
-        </FilePreviewLightbox>
+        </FilePreview>
       )}
     </>
   );
@@ -362,7 +362,7 @@ function PickedFile({
         </div>
       </div>
       {zoomed && (
-        <FilePreviewLightbox
+        <FilePreview
           fileUrl={previewUrl}
           fileName={fileName}
           fileSize={fileSize}

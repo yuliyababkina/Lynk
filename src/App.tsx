@@ -12,7 +12,7 @@ import { TicketDrawer } from "@/components/yarowa/ticket-drawer";
 import { contractTicket, findLinkedObject, type LinkedKind } from "@/lib/ticket-target";
 import type { PanelActionId } from "@/lib/ticket-panel";
 import { ComplianceDrawer } from "@/components/yarowa/compliance-drawer";
-import { DocumentLightbox } from "@/components/yarowa/document-lightbox";
+import { RenewalReview } from "@/shell/renewal-review";
 import { Toaster } from "@/components/yarowa/toast";
 import { toast } from "@/lib/toast";
 import { actionResult } from "@/lib/ticket-actions";
@@ -526,12 +526,6 @@ export default function App({ embedded = false }: AppProps = {}) {
                 onSelectTicket={selectTicket}
                 activeTicketId={activeTicket?.id}
                 onResolveTicket={resolveTicket}
-                activeDocId={activeDoc?.id}
-                onSelectDoc={(doc: SupplierDoc) => {
-                  setActiveTicket(null);
-                  setActiveDoc(doc);
-                  chat.close();
-                }}
                 activeContractId={activeTicket?.source === "contracts" ? activeTicket.targetId : undefined}
                 onSelectContract={(c: Contract) => selectTicket(ticketForContract(c))}
                 onOpenChat={openSupplierChat}
@@ -593,7 +587,7 @@ export default function App({ embedded = false }: AppProps = {}) {
       </div>
 
       {reviewDoc && (
-        <DocumentLightbox
+        <RenewalReview
           doc={reviewDoc}
           onClose={() => setReviewDoc(null)}
           onDecision={(decision) => decideRenewal(reviewDoc, decision)}

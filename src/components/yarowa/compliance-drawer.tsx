@@ -32,6 +32,11 @@ const EVENT_META: Record<ComplianceEventType, { icon: LucideIcon; color: string 
   notification: { icon: Send, color: "text-medium-ink" },
   blocked: { icon: Ban, color: "text-critical-ink" },
   upload: { icon: Upload, color: "text-success-ink" },
+  approved: { icon: CheckCircle2, color: "text-success-ink" },
+  "first-approval": { icon: CheckCircle2, color: "text-success-ink" },
+  "update-requested": { icon: Send, color: "text-warning-ink" },
+  rejected: { icon: Ban, color: "text-critical-ink" },
+  "upload-requested": { icon: Send, color: "text-warning-ink" },
 };
 
 export function ComplianceDrawer({

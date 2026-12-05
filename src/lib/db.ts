@@ -165,6 +165,13 @@ function mapDoc(row: any): SupplierDoc {
     issuingInstitution: row.issuing_institution ?? undefined,
     doesNotExpire: row.does_not_expire ?? false,
     metadataConfirmed: row.metadata_confirmed ?? false,
+    uploadedBy: row.uploaded_by ?? undefined,
+    uploadedAt: row.uploaded_at ?? undefined,
+    checkResult: row.check_result ?? undefined,
+    requiresFourEyes: row.requires_four_eyes ?? false,
+    firstApprovedBy: row.first_approved_by ?? undefined,
+    firstApprovedAt: row.first_approved_at ?? undefined,
+    dataChangeId: row.data_change_id ?? undefined,
   };
 }
 
@@ -1010,6 +1017,47 @@ export async function acceptRenewalDb(doc: SupplierDoc, daysUntilExpiry: number 
   }
   const { error } = await supabase.from("supplier_docs").update(patch).eq("id", doc.id);
   if (error) console.error("[Lynk] acceptRenewalDb failed:", error.message);
+}
+
+/**
+ * Writes a review decision from the document review lightbox: status, check
+ * result, history and the four-eyes first approval.
+ */
+export async function setDocDecisionDb(
+  docId: string,
+  patch: Pick<SupplierDoc, "status" | "history" | "checkResult" | "firstApprovedBy" | "firstApprovedAt">
+) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_docs")
+    .update({
+      status: patch.status,
+      history: patch.history,
+      check_result: patch.checkResult ?? null,
+      first_approved_by: patch.firstApprovedBy ?? null,
+      first_approved_at: patch.firstApprovedAt ?? null,
+    })
+    .eq("id", docId);
+  if (error) throw new Error(error.message);
+}
+
+/** A required document the supplier has not uploaded: the request becomes a row. */
+export async function insertRequestedDocDb(doc: SupplierDoc) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.from("supplier_docs").insert({
+    id: doc.id,
+    supplier_id: doc.supplierId,
+    supplier_name: doc.supplierName,
+    trade: doc.trade,
+    document_name: doc.documentName,
+    document_category: doc.documentCategory || null,
+    expiry_date: null,
+    days_until_expiry: 0,
+    status: doc.status,
+    status_note: doc.statusNote ?? null,
+    history: doc.history,
+  });
+  if (error) throw new Error(error.message);
 }
 
 export async function setDocStatusDb(docId: string, status: DocStatus) {

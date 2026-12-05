@@ -37,8 +37,8 @@ import { activityRowId, contractRowId, docRowId, ticketRowId } from "./supplier-
 
 // Lazy — pulls the heavy pdfjs-dist bundle (+ worker) into its own chunk that is
 // only fetched when a user actually opens the PDF viewer.
-const DocumentViewer = lazy(() =>
-  import("@/components/yarowa/document-viewer").then((m) => ({ default: m.DocumentViewer }))
+const ProfileDocumentReview = lazy(() =>
+  import("./supplier-profile/profile-review").then((m) => ({ default: m.ProfileDocumentReview }))
 );
 
 /**
@@ -54,8 +54,6 @@ export function SupplierProfile({
   onSelectTicket,
   activeTicketId,
   onResolveTicket,
-  activeDocId,
-  onSelectDoc,
   activeContractId,
   onSelectContract,
   onOpenChat,
@@ -68,10 +66,6 @@ export function SupplierProfile({
   activeTicketId?: string;
   /** Resolves a ticket the way the panel does (toast with undo). */
   onResolveTicket: (ticket: Ticket, action: string) => void;
-  /** The document open in the compliance panel, if any. */
-  activeDocId?: string;
-  /** Opens a document in the compliance panel beside the profile. */
-  onSelectDoc: (doc: SupplierDoc) => void;
   /** The contract whose ticket is open in the panel, if any. */
   activeContractId?: string;
   /** Opens a contract in the ticket panel beside the profile. */
@@ -113,14 +107,15 @@ export function SupplierProfile({
   const [tab, setTab] = useState("company");
   const [branchId, setBranchId] = useState<string | undefined>(undefined);
   const [dialog, setDialog] = useState<{ kind: ProfileDialogKind; company?: string } | null>(null);
-  const [previewDoc, setPreviewDoc] = useState<SupplierDoc | null>(null);
+  /** The document review lightbox: which document, and the row to focus on close. */
+  const [review, setReview] = useState<{ id: string; from?: string } | null>(null);
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
   const { targetOf, primaryActionOf, run } = useTicketActions(onResolveTicket);
 
   /* The row that opened the side panel. When the panel closes (Esc, its close
      button, a resolved ticket), focus goes back to that row if it is still there. */
   const [openerId, setOpenerId] = useState<string | null>(null);
-  const panelOpen = Boolean(activeTicketId || activeDocId);
+  const panelOpen = Boolean(activeTicketId);
   const wasOpen = useRef(false);
   useEffect(() => {
     if (panelOpen) {
@@ -135,10 +130,8 @@ export function SupplierProfile({
     setOpenerId(ticketRowId(ticket.id));
     onSelectTicket(ticket, opts);
   };
-  const openDoc = (doc: SupplierDoc, from = docRowId(doc.id)) => {
-    setOpenerId(from);
-    onSelectDoc(doc);
-  };
+  // Documents open the full-screen review in place, wherever they are linked from.
+  const openDoc = (doc: SupplierDoc, from = docRowId(doc.id)) => setReview({ id: doc.id, from });
   const openContract = (contract: Contract, from = contractRowId(contract.id)) => {
     setOpenerId(from);
     onSelectContract(contract);
@@ -199,7 +192,7 @@ export function SupplierProfile({
       const name = d.documentName.toLowerCase();
       return text.includes(name) || text.includes(name.replace(/ (certificate|declaration)$/, ""));
     });
-    if (doc) return { open: () => openDoc(doc, rowId), selected: doc.id === activeDocId && openerId === rowId };
+    if (doc) return { open: () => openDoc(doc, rowId), selected: doc.id === review?.id && review?.from === rowId };
     return null;
   };
 
@@ -215,7 +208,7 @@ export function SupplierProfile({
       // sending the manager off to Compliance Monitoring.
       onOpenContext: (context) => {
         const doc = docs.find((d) => d.id === context.id || d.documentName === context.id);
-        if (doc) setPreviewDoc(doc);
+        if (doc) setReview({ id: doc.id });
       },
     });
   }
@@ -305,9 +298,8 @@ export function SupplierProfile({
           <ComplianceTab
             docs={supplierDocs}
             missing={warnings.missing}
-            onPreview={setPreviewDoc}
-            activeDocId={activeDocId}
-            onOpenDoc={(d) => openDoc(d)}
+            activeId={review?.id}
+            onOpen={(id, rowId) => setReview({ id, from: rowId })}
           />
         </TabsContent>
         <TabsContent value="contracts">
@@ -343,9 +335,18 @@ export function SupplierProfile({
         />
       )}
 
-      {previewDoc && (
+      {review && (
         <Suspense fallback={null}>
-          <DocumentViewer doc={previewDoc} onClose={() => setPreviewDoc(null)} />
+          <ProfileDocumentReview
+            supplierId={supplierId}
+            supplierName={supplier.name}
+            trade={supplier.trade ?? ""}
+            docs={supplierDocs}
+            missing={warnings.missing}
+            initialId={review.id}
+            returnFocusId={review.from}
+            onClose={() => setReview(null)}
+          />
         </Suspense>
       )}
     </div>

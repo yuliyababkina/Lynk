@@ -17,7 +17,7 @@ import { Text } from "@/shared/ui/typography";
 /*
  * The "renewal awaiting review" block shown wherever a compliance document has an
  * uploaded renewal — inside the Compliance drawer and the Dashboard ticket drawer.
- * Both the file row and the Review button open the shared DocumentLightbox, so the
+ * Both the file row and the Review button open the shared RenewalReview (DocumentReview), so the
  * review experience is identical no matter where the ticket was opened from.
  */
 export function RenewalReviewCard({ doc, onReview }: { doc: SupplierDoc; onReview: () => void }) {

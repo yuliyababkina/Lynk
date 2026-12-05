@@ -103,7 +103,11 @@ export type DocStatus =
   | "warning-30"
   | "pending-review"
   | "rejected-resubmit"
-  | "blocked";
+  | "blocked"
+  /** Rejected for good: the supplier cannot resubmit this file. */
+  | "rejected"
+  /** A missing document was requested from the supplier. */
+  | "upload-requested";
 
 export type ComplianceEventType =
   | "verified"
@@ -111,13 +115,22 @@ export type ComplianceEventType =
   | "reminder"
   | "notification"
   | "blocked"
-  | "upload";
+  | "upload"
+  | "approved"
+  | "first-approval"
+  | "update-requested"
+  | "rejected"
+  | "upload-requested";
 
 export interface ComplianceEvent {
   date: string;
   event: string;
   actor: string;
   type?: ComplianceEventType;
+  /** Reason picked in the review decision (request update, reject). */
+  reason?: string;
+  /** Free text that went with the decision. */
+  comment?: string;
 }
 
 export interface RenewalUpload {
@@ -160,6 +173,18 @@ export interface SupplierDoc {
   doesNotExpire?: boolean;
   /** True once the uploader reviewed the pre-filled metadata instead of accepting it blindly. */
   metadataConfirmed?: boolean;
+  /** Who uploaded the current file, and when (ISO). */
+  uploadedBy?: string;
+  uploadedAt?: string;
+  /** Result of the automatic or manual check, shown in the review details. */
+  checkResult?: string;
+  /** Four-eyes: two different people must approve. */
+  requiresFourEyes?: boolean;
+  /** User id of the first approver, while the second approval is pending. */
+  firstApprovedBy?: string;
+  firstApprovedAt?: string;
+  /** The data change request this document backs (e.g. a new bank account). */
+  dataChangeId?: string;
 }
 
 export type ContractStatus = "Active" | "Expiring Soon" | "Renewal Urgent" | "Renewal in Progress" | "Opted Out";

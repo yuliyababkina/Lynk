@@ -23,6 +23,12 @@ const TEMPLATES: { re: RegExp; key: string; vars: (m: RegExpMatchArray) => TVars
   { re: /^Supplier blocked for (.+)$/, key: "Supplier blocked for {company}", vars: (m) => ({ company: m[1] }) },
   { re: /^Blocked for (.+)$/, key: "Blocked for {company}", vars: (m) => ({ company: m[1] }) },
   { re: /^Unblocked for (.+)$/, key: "Unblocked for {company}", vars: (m) => ({ company: m[1] }) },
+  // Document review decisions (lightbox). The document name stays as stored.
+  { re: /^First approval for (.+)$/, key: "First approval for {doc}", vars: (m) => ({ doc: m[1] }) },
+  { re: /^Update requested for (.+)$/, key: "Update requested for {doc}", vars: (m) => ({ doc: m[1] }) },
+  { re: /^Upload requested for (.+)$/, key: "Upload requested for {doc}", vars: (m) => ({ doc: m[1] }) },
+  { re: /^Document approved: (.+)$/, key: "Document approved: {doc}", vars: (m) => ({ doc: m[1] }) },
+  { re: /^Document rejected: (.+)$/, key: "Document rejected: {doc}", vars: (m) => ({ doc: m[1] }) },
 ];
 
 export function translateActivityAction(action: string, t: Translate): string {

@@ -6,6 +6,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertBanner } from "@/components/yarowa/alert-banner";
 import { activityRowId, contractRowId, docRowId } from "./ticket-row-id";
+import { missingReviewId } from "./review-documents";
 import { cn } from "@/lib/utils";
 import { FactList, type Fact } from "@/components/yarowa/fact-list";
 import { useI18n } from "@/lib/i18n-context";
@@ -399,15 +400,15 @@ export function ServicesTab({ services, regions }: { services: AssociateService[
 export function ComplianceTab({
   docs,
   missing,
-  onPreview,
-  activeDocId,
-  onOpenDoc,
+  activeId,
+  onOpen,
 }: {
   docs: SupplierDoc[];
   missing: string[];
-  onPreview: (doc: SupplierDoc) => void;
-  activeDocId: string | undefined;
-  onOpenDoc: (doc: SupplierDoc) => void;
+  /** Review id of the document open in the review lightbox. */
+  activeId: string | undefined;
+  /** Opens the review lightbox on a document id, or `missing:<name>` for a missing one. */
+  onOpen: (reviewId: string, rowId: string) => void;
 }) {
   const { t } = useI18n();
   return (
@@ -430,25 +431,15 @@ export function ComplianceTab({
               {docs.map((d) => {
                 const meta = docStatusMeta(d.status);
                 return (
-                  <TableRow key={d.id} {...openableRow(docRowId(d.id), () => onOpenDoc(d), d.id === activeDocId)}>
-                    <TableCell>
-                      {d.fileUrl ? (
-                        <Button
-                          variant="link"
-                          size="xs"
-                          className="h-auto p-0"
-                          // Opens the file itself; the row opens the document's panel.
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onPreview(d);
-                          }}
-                          onKeyDown={(e) => e.stopPropagation()}
-                        >
-                          <FileText size={14} /> {t(d.documentName)}
-                        </Button>
-                      ) : (
-                        t(d.documentName)
-                      )}
+                  <TableRow
+                    key={d.id}
+                    {...openableRow(docRowId(d.id), () => onOpen(d.id, docRowId(d.id)), d.id === activeId)}
+                  >
+                    <TableCell className="whitespace-normal">
+                      <span className="inline-flex items-center gap-1.5">
+                        {d.fileUrl && <FileText size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />}
+                        {t(d.documentName)}
+                      </span>
                     </TableCell>
                     <TableCell>{d.documentCategory ? t(d.documentCategory) : "—"}</TableCell>
                     <TableCell>{d.expiryDate || "—"}</TableCell>
@@ -461,17 +452,23 @@ export function ComplianceTab({
                   </TableRow>
                 );
               })}
-              {missing.map((name) => (
-                <TableRow key={`missing-${name}`}>
-                  <TableCell>{t(name)}</TableCell>
-                  <TableCell>—</TableCell>
-                  <TableCell>—</TableCell>
-                  <TableCell>
-                    <Badge variant={docStatusMeta(undefined).variant}>{t(docStatusMeta(undefined).label)}</Badge>
-                  </TableCell>
-                  <TableCell />
-                </TableRow>
-              ))}
+              {missing.map((name) => {
+                const id = missingReviewId(name);
+                const rowId = docRowId(id);
+                return (
+                  <TableRow key={id} {...openableRow(rowId, () => onOpen(id, rowId), id === activeId)}>
+                    <TableCell className="whitespace-normal">{t(name)}</TableCell>
+                    <TableCell>—</TableCell>
+                    <TableCell>—</TableCell>
+                    <TableCell>
+                      <Badge variant={docStatusMeta(undefined).variant}>{t(docStatusMeta(undefined).label)}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Chevron />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}
