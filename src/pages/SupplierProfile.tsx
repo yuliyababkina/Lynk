@@ -6,12 +6,15 @@ import { relationshipId } from "@/lib/db";
 import { useI18n } from "@/lib/i18n-context";
 import {
   orderability,
+  pinnedNotes,
+  profileIssues,
   profileWarnings,
   servicesForPrincipal,
   todayIso,
   withInheritance,
 } from "@/lib/supplier-profile";
 import { useSupplierRelation } from "@/shared/hooks/use-supplier-relation";
+import { useSupplierNotes } from "@/shared/hooks/use-supplier-notes";
 import { INPUT_ACTIONS, useTicketActions } from "@/shared/hooks/use-ticket-actions";
 import type { PanelActionId } from "@/lib/ticket-panel";
 import { PRINCIPAL_ID } from "@/data";
@@ -92,11 +95,21 @@ export function SupplierProfile({
     activityFor,
   } = useLynkData();
   const { t } = useI18n();
-  const { relation, block, unblock, reactivate, setInactive, assignOwner, requestDataUpdate } =
-    useSupplierRelation(supplierId);
+  const {
+    relation,
+    block,
+    unblock,
+    reactivate,
+    setInactive,
+    blockGroupCompany,
+    unblockGroupCompany,
+    assignOwner,
+    requestDataUpdate,
+  } = useSupplierRelation(supplierId);
+  const { notes } = useSupplierNotes(relation?.id);
   const [tab, setTab] = useState("company");
   const [branchId, setBranchId] = useState<string | undefined>(undefined);
-  const [dialog, setDialog] = useState<ProfileDialogKind | null>(null);
+  const [dialog, setDialog] = useState<{ kind: ProfileDialogKind; company?: string } | null>(null);
   const [previewDoc, setPreviewDoc] = useState<SupplierDoc | null>(null);
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
   const { targetOf, primaryActionOf, run } = useTicketActions(onResolveTicket);
@@ -187,7 +200,9 @@ export function SupplierProfile({
   };
 
   const contractsNotActive = supplierContracts.filter((c) => c.status !== "Active").length;
-  const problemDocs = warnings.declined.length + warnings.expired.length + warnings.missing.length + warnings.expiring.length;
+  const problemDocs = warnings.needsReviewCount;
+  const company = dialog?.company;
+  const issues = profileIssues(warnings, relation?.stage === "prospect");
 
   const conversation = relationshipId(PRINCIPAL_ID, supplierId);
   function openChat() {
@@ -211,15 +226,18 @@ export function SupplierProfile({
         onBranch={setBranchId}
         relation={relation}
         order={order}
-        warnings={warnings}
+        issues={issues}
+        pinned={pinnedNotes(notes)}
+        contactAssociate={associate}
         users={users}
         currentUser={currentUser}
         unread={unreadFor(conversation, "principal")}
         onBack={onBack}
         onChat={openChat}
-        onDialog={setDialog}
+        onDialog={(kind) => setDialog({ kind })}
+        onGroupDialog={(kind, company) => setDialog({ kind, company })}
         onAssignOwner={(id) => void assignOwner(id).catch(console.error)}
-        onOpenCompliance={() => setTab("compliance")}
+        onOpenTab={setTab}
       />
 
       {relation && (
@@ -261,7 +279,7 @@ export function SupplierProfile({
             branchId={current?.id}
             today={today}
             onBranch={setBranchId}
-            onRequestUpdate={() => setDialog("request")}
+            onRequestUpdate={() => setDialog({ kind: "request" })}
           />
           {relation && (
             <div className="mt-4">
@@ -296,12 +314,19 @@ export function SupplierProfile({
 
       {dialog && (
         <ProfileDialog
-          key={dialog}
-          kind={dialog}
+          key={`${dialog.kind}-${dialog.company ?? ""}`}
+          kind={dialog.kind}
+          company={dialog.company}
           supplierName={supplier.name}
           onClose={() => setDialog(null)}
-          onBlock={block}
-          onUnblock={dialog === "reactivate" ? reactivate : unblock}
+          onBlock={company ? (reason) => blockGroupCompany(company, reason) : block}
+          onUnblock={
+            company
+              ? (reason) => unblockGroupCompany(company, reason)
+              : dialog.kind === "reactivate"
+                ? reactivate
+                : unblock
+          }
           onInactive={setInactive}
           onRequest={requestDataUpdate}
         />

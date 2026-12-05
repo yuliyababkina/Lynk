@@ -21,6 +21,8 @@ const TEMPLATES: { re: RegExp; key: string; vars: (m: RegExpMatchArray) => TVars
   { re: /^Set inactive until (\d{4}-\d{2}-\d{2})$/, key: "Set inactive until {date}", vars: (m) => ({ date: formatProfileDate(m[1]) }) },
   { re: /^Owner set to (.+)$/, key: "Owner set to {name}", vars: (m) => ({ name: m[1] }) },
   { re: /^Supplier blocked for (.+)$/, key: "Supplier blocked for {company}", vars: (m) => ({ company: m[1] }) },
+  { re: /^Blocked for (.+)$/, key: "Blocked for {company}", vars: (m) => ({ company: m[1] }) },
+  { re: /^Unblocked for (.+)$/, key: "Unblocked for {company}", vars: (m) => ({ company: m[1] }) },
 ];
 
 export function translateActivityAction(action: string, t: Translate): string {

@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   bankApproval,
   canBlock,
+  contactPicks,
   contactsByArea,
+  docsNeedingReview,
   hasWarnings,
   onboardingStep,
   orderability,
+  pinnedNotes,
+  profileIssues,
   profileWarnings,
   servicesForPrincipal,
   withInheritance,
@@ -151,20 +155,73 @@ describe("onboardingStep", () => {
   });
 });
 
-describe("profileWarnings", () => {
-  it("collects declined, expired, missing, expiring and urgent renewals", () => {
-    const w = profileWarnings({
-      docs: [doc("Certificate of Incorporation", "rejected-resubmit"), doc("Public Liability Insurance", "blocked"), doc("Trade Licence", "warning-30")],
-      contracts: [{ status: "Renewal Urgent" } as Contract, { status: "Active" } as Contract],
+describe("docsNeedingReview — one definition for header, tab badge and lightbox", () => {
+  it("counts in review, expiring, expired and missing; not docs waiting for the supplier", () => {
+    const docs = [
+      doc("Certificate of Incorporation", "pending-review"),
+      doc("Public Liability Insurance", "blocked"),
+      doc("Trade Licence", "warning-30"),
+      doc("VAT Registration Certificate", "rejected-resubmit"),
+    ];
+    const r = docsNeedingReview(docs);
+    expect(r.docs.map((d) => d.documentName)).toEqual(["Certificate of Incorporation", "Public Liability Insurance", "Trade Licence"]);
+    expect(r.missing).toEqual(["Bank Confirmation Letter"]);
+    expect(r.count).toBe(4);
+  });
+
+  it("matches required names loosely (case, a missing suffix)", () => {
+    expect(docsNeedingReview([doc("Bank confirmation", "valid")], ["Bank Confirmation Letter"]).missing).toEqual([]);
+  });
+
+  it("profileWarnings carries the same count", () => {
+    const docs = [doc("Trade Licence", "warning-60"), ...ALL_REQUIRED_VALID.filter((d) => d.documentName !== "Trade Licence")];
+    const w = profileWarnings({ docs, contracts: [], bankAccounts: [payout()], today: TODAY });
+    expect(w.needsReviewCount).toBe(docsNeedingReview(docs).count);
+    expect(w.needsReviewCount).toBe(1);
+  });
+});
+
+describe("profileIssues", () => {
+  const base = (over: Partial<Parameters<typeof profileWarnings>[0]> = {}) =>
+    profileWarnings({ docs: ALL_REQUIRED_VALID, contracts: [], bankAccounts: [payout()], today: TODAY, ...over });
+
+  it("lists documents → Compliance, contracts → Contracts, payout → Company, in that order", () => {
+    const w = base({
+      docs: [doc("Trade Licence", "warning-30")],
+      contracts: [{ id: "c1", status: "Renewal Urgent" } as Contract, { id: "c2", status: "Active" } as Contract],
       bankAccounts: [payout({ validUntil: "2026-11-30" })],
-      today: TODAY,
     });
-    expect(w.declined).toHaveLength(1);
-    expect(w.expired).toHaveLength(1);
-    expect(w.missing).toEqual(["VAT Registration Certificate", "Bank Confirmation Letter"]);
-    expect(w.expiring).toHaveLength(1);
-    expect(w.renewalUrgent).toHaveLength(1);
-    expect(w.noValidPayout).toBe(true);
+    expect(profileIssues(w, false).map((i) => [i.kind, i.target])).toEqual([
+      ["documents", "compliance"],
+      ["contract", "contracts"],
+      ["no-payout", "company"],
+    ]);
+  });
+
+  it("a pending bank account shows only when a valid payout account exists; prospects get no bank items", () => {
+    const pending = base({ bankAccounts: [payout(), payout({ approvalStatus: "Pending" })] });
+    expect(profileIssues(pending, false).map((i) => i.kind)).toEqual(["bank-pending"]);
+    const none = base({ bankAccounts: [payout({ approvalStatus: "Pending" })] });
+    expect(profileIssues(none, false).map((i) => i.kind)).toEqual(["no-payout"]);
+    expect(profileIssues(none, true)).toEqual([]);
+  });
+});
+
+describe("contactPicks", () => {
+  const c = (name: string, area: string | null, primary = false) => ({ name, area, primary });
+  it("primary first, then Accounting, then Emergency; others left out, nobody twice", () => {
+    const list = [c("Wolf", "Management"), c("Hotline", "Emergency"), c("Bauer", "Accounting"), c("Heinz", "Orders & dispatch", true), c("Acc lead", "Accounting", true)];
+    expect(contactPicks(list).map((x) => x.name)).toEqual(["Heinz", "Acc lead", "Bauer", "Hotline"]);
+  });
+  it("handles a branch without contacts", () => {
+    expect(contactPicks(null)).toEqual([]);
+  });
+});
+
+describe("pinnedNotes", () => {
+  it("only pinned, newest first", () => {
+    const n = (id: string, pinned: boolean, createdAt: string) => ({ id, pinned, createdAt });
+    expect(pinnedNotes([n("a", true, "2026-01-01"), n("b", false, "2026-12-01"), n("c", true, "2026-06-01")]).map((x) => x.id)).toEqual(["c", "a"]);
   });
 });
 

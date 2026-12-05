@@ -3,10 +3,12 @@ import { useLynkData } from "@/lib/lynk-data-context";
 import {
   fetchSupplierRelationDb,
   insertSupplierActivityDb,
+  setGroupCompaniesDb,
   setRelationOwnerDb,
   setRelationStatusDb,
 } from "@/lib/db";
 import { PRINCIPAL_ID } from "@/data";
+import { todayIso } from "@/lib/supplier-profile";
 import type { ActivityEntry, SupplierRelation, User } from "@/types";
 
 /**
@@ -110,6 +112,39 @@ export function useSupplierRelation(supplierId: string) {
     [changeStatus]
   );
 
+  /**
+   * Blocks or unblocks one group company, with a reason. The others are not
+   * affected. Not offered while the whole relation is blocked or inactive.
+   */
+  const setGroupCompanyStatus = useCallback(
+    async (company: string, status: "Active" | "Blocked", reason: string) => {
+      if (!relation) return;
+      const since = todayIso();
+      const groupCompanies = relation.groupCompanies.map((g) =>
+        g.name === company
+          ? { ...g, status, statusReason: status === "Blocked" ? reason.trim() : null, since: status === "Blocked" ? since : g.since }
+          : g
+      );
+      await setGroupCompaniesDb(relation.id, groupCompanies);
+      setRelation({ ...relation, groupCompanies });
+      await log({
+        action: status === "Blocked" ? `Blocked for ${company}` : `Unblocked for ${company}`,
+        detail: reason.trim(),
+        tone: status === "Blocked" ? "danger" : "success",
+        kind: "status",
+      });
+    },
+    [relation, setRelation, log]
+  );
+  const blockGroupCompany = useCallback(
+    (company: string, reason: string) => setGroupCompanyStatus(company, "Blocked", reason),
+    [setGroupCompanyStatus]
+  );
+  const unblockGroupCompany = useCallback(
+    (company: string, reason: string) => setGroupCompanyStatus(company, "Active", reason),
+    [setGroupCompanyStatus]
+  );
+
   /** Assigns the owning person (never a team), or clears it with null. */
   const assignOwner = useCallback(
     async (userId: string | null) => {
@@ -139,5 +174,16 @@ export function useSupplierRelation(supplierId: string) {
     [log]
   );
 
-  return { relation, loading, block, unblock, reactivate, setInactive, assignOwner, requestDataUpdate };
+  return {
+    relation,
+    loading,
+    block,
+    unblock,
+    reactivate,
+    setInactive,
+    blockGroupCompany,
+    unblockGroupCompany,
+    assignOwner,
+    requestDataUpdate,
+  };
 }

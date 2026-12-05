@@ -443,6 +443,26 @@ export interface SupplierRelation extends PortalSupplierRelation {
   groupCompanies: GroupCompany[];
 }
 
+/* Supplier notes ------------------------------------------------------------ */
+
+/**
+ * An internal note on one relation (`supplier_notes`). Principal-internal: the
+ * supplier portal never selects it.
+ */
+export interface SupplierNote {
+  id: string;
+  relationId: string;
+  /** Set when the author is one of our users; null for other principals' people. */
+  authorUserId: string | null;
+  /** As written at insert time. */
+  authorName: string;
+  body: string;
+  pinned: boolean;
+  /** ISO timestamps. */
+  createdAt: string;
+  updatedAt: string;
+}
+
 /* Supplier activity --------------------------------------------------------- */
 
 export type ActivityTone = "warning" | "success" | "danger" | "neutral";

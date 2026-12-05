@@ -32,6 +32,7 @@ import type {
   ServiceRegion,
   SupplierRelation,
   GroupCompany,
+  SupplierNote,
 } from "../types";
 
 export interface LynkDataset {
@@ -568,6 +569,69 @@ export async function fetchSupplierRelationDb(
     return staticData.supplierRelationSeed(principalId, supplierId);
   }
   return data ? mapSupplierRelation(data as SupplierRelationRow) : null;
+}
+
+/* Notes ---------------------------------------------------------------------- */
+
+const NOTE_COLUMNS = "id, relation_id, author_user_id, author_name, body, pinned, created_at, updated_at";
+
+interface SupplierNoteRow {
+  id: string;
+  relation_id: string;
+  author_user_id: string | null;
+  author_name: string;
+  body: string;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export const mapSupplierNote = (row: SupplierNoteRow): SupplierNote => ({
+  id: row.id,
+  relationId: row.relation_id,
+  authorUserId: row.author_user_id,
+  authorName: row.author_name,
+  body: row.body,
+  pinned: row.pinned,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+/** A relation's internal notes, deleted ones left out. Principal screens only. */
+export async function fetchSupplierNotesDb(relationId: string): Promise<SupplierNote[]> {
+  if (!isSupabaseConfigured) return staticData.supplierNotesSeed(relationId);
+  const { data, error } = await supabase
+    .from("supplier_notes")
+    .select(NOTE_COLUMNS)
+    .eq("relation_id", relationId)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false });
+  if (error) {
+    console.warn("[Lynk] fetchSupplierNotesDb failed, using static mirror:", error.message);
+    return staticData.supplierNotesSeed(relationId);
+  }
+  return (data as SupplierNoteRow[]).map(mapSupplierNote);
+}
+
+/** A relation's group companies, written back whole (status per company). */
+export async function setGroupCompaniesDb(relationId: string, groupCompanies: GroupCompany[]) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_relations")
+    .update({
+      group_companies: groupCompanies.map((g) => ({
+        name: g.name,
+        erp_system: g.erpSystem,
+        role: g.role,
+        creditor_no: g.creditorNo,
+        debtor_no: g.debtorNo,
+        status: g.status,
+        status_reason: g.statusReason,
+        since: g.since,
+      })),
+    })
+    .eq("id", relationId);
+  if (error) throw new Error(`Saving the group company status failed: ${error.message}`);
 }
 
 /** Block, unblock or set inactive: the relation's status, why, until when, by whom. */

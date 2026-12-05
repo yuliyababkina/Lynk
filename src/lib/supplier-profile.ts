@@ -97,17 +97,46 @@ export function effectiveStatus(
 export const canBlock = (relation: Pick<SupplierRelation, "stage" | "status">) =>
   relation.stage !== "prospect" && relation.status !== "Blocked";
 
+/* Documents that need review ---------------------------------------------- */
+
+/**
+ * The one definition of "documents need review", used by the header issue
+ * line, the Compliance tab badge and the review lightbox counter: in review,
+ * expiring, expired, or required and missing. A document sent back to the
+ * supplier (update requested) waits for them and is not counted.
+ */
+export const NEEDS_REVIEW_STATUSES: readonly SupplierDoc["status"][] = ["pending-review", "warning-30", "warning-60", "blocked"];
+
+const sameDocName = (a: string, b: string) => {
+  const x = a.trim().toLowerCase();
+  const y = b.trim().toLowerCase();
+  return x === y || x.startsWith(y) || y.startsWith(x);
+};
+
+/** Required document types with nothing on file (names compared loosely: case, "Letter" suffix). */
+export const missingRequiredDocs = (docs: Pick<SupplierDoc, "documentName">[], required: string[] = STANDARD_DOCUMENT_TYPES.map((d) => d.name)) =>
+  required.filter((name) => !docs.some((d) => sameDocName(d.documentName, name)));
+
+export function docsNeedingReview(docs: SupplierDoc[], required?: string[]): { docs: SupplierDoc[]; missing: string[]; count: number } {
+  const open = docs.filter((d) => NEEDS_REVIEW_STATUSES.includes(d.status));
+  const missing = missingRequiredDocs(docs, required);
+  return { docs: open, missing, count: open.length + missing.length };
+}
+
 /* Warnings ------------------------------------------------------------------ */
 
 export interface ProfileWarnings {
-  declined: SupplierDoc[];
-  expired: SupplierDoc[];
+  /** Documents that need review (see docsNeedingReview). */
+  needsReview: SupplierDoc[];
   /** Required document types with nothing on file. */
   missing: string[];
-  expiring: SupplierDoc[];
+  /** needsReview + missing: the number on the header, the tab badge and the lightbox. */
+  needsReviewCount: number;
   renewalUrgent: Contract[];
   /** No approved payout account is valid today. */
   noValidPayout: boolean;
+  /** A bank account waits for (four-eyes) approval. */
+  pendingBank: boolean;
 }
 
 /** An account counts today when it is approved and today falls inside its validity. */
@@ -119,7 +148,6 @@ export function isValidToday(account: BankAccount, today: string): boolean {
   );
 }
 
-/** The one warning line under the orderability line. Status values are the stored ones. */
 export function profileWarnings(params: {
   docs: SupplierDoc[];
   contracts: Contract[];
@@ -127,20 +155,62 @@ export function profileWarnings(params: {
   today: string;
 }): ProfileWarnings {
   const { docs, contracts, bankAccounts, today } = params;
-  const onFile = new Set(docs.map((d) => d.documentName));
+  const review = docsNeedingReview(docs);
   return {
-    declined: docs.filter((d) => d.status === "rejected-resubmit"),
-    expired: docs.filter((d) => d.status === "blocked"),
-    missing: STANDARD_DOCUMENT_TYPES.map((d) => d.name).filter((name) => !onFile.has(name)),
-    expiring: docs.filter((d) => d.status === "warning-30" || d.status === "warning-60"),
+    needsReview: review.docs,
+    missing: review.missing,
+    needsReviewCount: review.count,
     renewalUrgent: contracts.filter((c) => c.status === "Renewal Urgent"),
     noValidPayout: !(bankAccounts ?? []).some((b) => b.purpose === "Payout" && isValidToday(b, today)),
+    pendingBank: (bankAccounts ?? []).some((b) => b.approvalStatus === "Pending"),
   };
 }
 
-export const hasWarnings = (w: ProfileWarnings) =>
-  w.declined.length + w.expired.length + w.missing.length + w.expiring.length + w.renewalUrgent.length > 0 ||
-  w.noValidPayout;
+export type IssueTarget = "compliance" | "contracts" | "company";
+
+/** One item of the header issue line: what it is, and which tab it links to. Wording stays in the UI. */
+export type ProfileIssue =
+  | { kind: "documents"; count: number; target: "compliance" }
+  | { kind: "contract"; contract: Contract; target: "contracts" }
+  | { kind: "no-payout"; target: "company" }
+  | { kind: "bank-pending"; target: "company" };
+
+/**
+ * The header issue line, in order. A prospect has no payout account yet, so
+ * bank items are left out; a missing payout account outranks a pending one.
+ */
+export function profileIssues(w: ProfileWarnings, prospect: boolean): ProfileIssue[] {
+  const out: ProfileIssue[] = [];
+  if (w.needsReviewCount > 0) out.push({ kind: "documents", count: w.needsReviewCount, target: "compliance" });
+  for (const contract of w.renewalUrgent) out.push({ kind: "contract", contract, target: "contracts" });
+  if (!prospect && w.noValidPayout) out.push({ kind: "no-payout", target: "company" });
+  else if (!prospect && w.pendingBank) out.push({ kind: "bank-pending", target: "company" });
+  return out;
+}
+
+export const hasWarnings = (w: ProfileWarnings) => profileIssues(w, false).length > 0;
+
+/* Contacts ------------------------------------------------------------------ */
+
+/**
+ * The people the header Contact popover lists for a branch: the primary
+ * contact(s), then Accounting, then Emergency. Each person once.
+ */
+export function contactPicks<T extends { area: string | null; primary: boolean }>(contacts: T[] | null): T[] {
+  const list = contacts ?? [];
+  const picks = [
+    ...list.filter((c) => c.primary),
+    ...list.filter((c) => !c.primary && c.area === "Accounting"),
+    ...list.filter((c) => !c.primary && c.area === "Emergency"),
+  ];
+  return picks.filter((c, i) => picks.indexOf(c) === i);
+}
+
+/* Notes --------------------------------------------------------------------- */
+
+/** Pinned notes, newest first; the header shows the first and "+n more". */
+export const pinnedNotes = <T extends { pinned: boolean; createdAt: string }>(notes: T[]) =>
+  notes.filter((n) => n.pinned).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
 /* Bank accounts -------------------------------------------------------------- */
 

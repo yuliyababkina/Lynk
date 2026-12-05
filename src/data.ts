@@ -1,4 +1,4 @@
-import type { Supplier, Ticket, SupplierDoc, Contract, DataGovernanceRequest, OnboardingCase, Catalogue, Principal, DirectoryCompany, CatalogueLineDiff, ChatMessage, User, SupplierAssociate, AssociateContact, AssociateService, PortalSupplierRelation, SupplierRelation, ActivityEntry } from "./types";
+import type { Supplier, Ticket, SupplierDoc, Contract, DataGovernanceRequest, OnboardingCase, Catalogue, Principal, DirectoryCompany, CatalogueLineDiff, ChatMessage, User, SupplierAssociate, AssociateContact, AssociateService, PortalSupplierRelation, SupplierRelation, ActivityEntry, SupplierNote } from "./types";
 import { PRINCIPAL_COMPANY, PRINCIPAL_PROFILE, PROCUREMENT_MANAGER, PROCUREMENT_MANAGER_ROLE } from "./lib/principal";
 import { relationshipId } from "./lib/relationship";
 
@@ -556,3 +556,40 @@ export function supplierRelationSeed(principalId: string, supplierId: string): S
     ],
   };
 }
+
+/** Internal notes for the no-Supabase fallback; mirrors 2026-12-03_supplier_notes.sql. */
+const SUPPLIER_NOTES: SupplierNote[] = [
+  {
+    id: "note-bauparts-uh-1",
+    relationId: "rel:principal_urban_habitat:bauparts",
+    authorUserId: "u-sabine-mueller",
+    authorName: "Sabine Müller",
+    body: "Preferred partner for scaffolding in the Munich area. Framework renewal in negotiation.",
+    pinned: true,
+    createdAt: "2026-10-15T08:00:00Z",
+    updatedAt: "2026-10-15T08:00:00Z",
+  },
+  {
+    id: "note-bauparts-uh-2",
+    relationId: "rel:principal_urban_habitat:bauparts",
+    authorUserId: null,
+    authorName: "Lukas Hoffmann",
+    body: "Duplicate business partner 4711-0091 was merged into this record.",
+    pinned: false,
+    createdAt: "2026-09-12T12:30:00Z",
+    updatedAt: "2026-09-12T12:30:00Z",
+  },
+  {
+    id: "note-bauparts-nw-1",
+    relationId: "rel:principal_nordwohn:bauparts",
+    authorUserId: null,
+    authorName: "Jonas Keller",
+    body: "Only scaffolding orders.",
+    pinned: true,
+    createdAt: "2026-11-02T08:15:00Z",
+    updatedAt: "2026-11-02T08:15:00Z",
+  },
+];
+
+export const supplierNotesSeed = (relationId: string): SupplierNote[] =>
+  SUPPLIER_NOTES.filter((n) => n.relationId === relationId);

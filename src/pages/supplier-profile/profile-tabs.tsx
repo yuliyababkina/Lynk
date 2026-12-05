@@ -602,7 +602,6 @@ export function ContractsTab({
 export function InternalSections({ relation }: { relation: SupplierRelation | null }) {
   const { t } = useI18n();
   if (!relation) return <Empty>{t("No relation with this supplier yet.")}</Empty>;
-  const supplierLevel = relation.status === "Blocked" || relation.status === "Inactive";
   const classification = [
     relation.segmentation ? { label: t("Segmentation"), value: relation.segmentation } : null,
     { label: t("Premium"), value: relation.premium ? t("Yes") : t("No") },
@@ -629,7 +628,6 @@ export function InternalSections({ relation }: { relation: SupplierRelation | nu
                 <TableHead>{t("Role")}</TableHead>
                 <TableHead>{t("Creditor no.")}</TableHead>
                 <TableHead>{t("Debtor no.")}</TableHead>
-                <TableHead>{t("Status")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -640,22 +638,6 @@ export function InternalSections({ relation }: { relation: SupplierRelation | nu
                   <TableCell>{g.role ? t(g.role) : "—"}</TableCell>
                   <TableCell>{g.creditorNo ?? "—"}</TableCell>
                   <TableCell>{g.debtorNo ?? "—"}</TableCell>
-                  <TableCell>
-                    {supplierLevel ? (
-                      <Badge variant={relation.status === "Blocked" ? "danger" : "neutral"}>
-                        {t("{status} · supplier level", { status: t(relation.status) })}
-                      </Badge>
-                    ) : (
-                      <>
-                        <Badge variant={g.status === "Active" ? "success" : g.status === "Blocked" ? "danger" : "neutral"}>{t(g.status)}</Badge>
-                        {g.status !== "Active" && (
-                          <Text variant="small" className="mt-1">
-                            {[g.statusReason, g.since && t("since {date}", { date: formatProfileDate(g.since) })].filter(Boolean).join(" · ")}
-                          </Text>
-                        )}
-                      </>
-                    )}
-                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -665,10 +647,6 @@ export function InternalSections({ relation }: { relation: SupplierRelation | nu
 
       <Section title={t("Classification")}>
         <FactList facts={classification} className="grid-cols-[minmax(120px,38%)_1fr]" />
-      </Section>
-
-      <Section title={t("Internal notes")}>
-        {relation.internalNote ? <Text>{relation.internalNote}</Text> : <Empty>{t("No notes.")}</Empty>}
       </Section>
     </div>
   );

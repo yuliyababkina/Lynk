@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/lib/i18n-context";
 import { todayIso } from "@/lib/supplier-profile";
 
-export type ProfileDialogKind = "block" | "unblock" | "reactivate" | "inactive" | "request";
+export type ProfileDialogKind = "block" | "unblock" | "reactivate" | "inactive" | "request" | "blockco" | "unblockco";
 
 /* Reason lists from the LYNK-114 wireframe; the English value is what is stored. */
 const BLOCK_REASONS = ["Quality issues", "Compliance violation", "Payment or fraud suspicion", "Contract breach", "Other"];
@@ -36,6 +36,7 @@ const withComment = (reason: string, comment: string) => (comment.trim() ? `${re
 export function ProfileDialog({
   kind,
   supplierName,
+  company,
   onClose,
   onBlock,
   onUnblock,
@@ -44,6 +45,8 @@ export function ProfileDialog({
 }: {
   kind: ProfileDialogKind;
   supplierName: string;
+  /** The group company a blockco / unblockco dialog acts on. */
+  company?: string;
   onClose: () => void;
   onBlock: (reason: string) => Promise<void>;
   onUnblock: (reason: string) => Promise<void>;
@@ -58,7 +61,8 @@ export function ProfileDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const reasons = kind === "block" ? BLOCK_REASONS : kind === "inactive" ? INACTIVE_REASONS : UNBLOCK_REASONS;
+  const blocking = kind === "block" || kind === "blockco";
+  const reasons = blocking ? BLOCK_REASONS : kind === "inactive" ? INACTIVE_REASONS : UNBLOCK_REASONS;
   const valid =
     kind === "request" ? sections.length > 0 : kind === "inactive" ? Boolean(reason && until && until > todayIso()) : Boolean(reason);
 
@@ -68,6 +72,8 @@ export function ProfileDialog({
     reactivate: t("Reactivate {company}", { company: supplierName }),
     inactive: t("Set inactive for a period"),
     request: t("Request data update"),
+    blockco: t("Block for {company}", { company: company ?? "" }),
+    unblockco: t("Unblock for {company}", { company: company ?? "" }),
   }[kind];
   const description = {
     block: t("Blocks new orders for all group companies. Open orders are not cancelled."),
@@ -75,13 +81,15 @@ export function ProfileDialog({
     reactivate: t("Ends the inactive period now instead of on its end date."),
     inactive: t("No new orders until the date. Reactivates automatically on that date."),
     request: t("The supplier gets a task in their portal."),
+    blockco: t("Blocks new orders for this group company only. Other group companies are not affected."),
+    unblockco: t("New orders become possible again for this group company."),
   }[kind];
 
   async function submit() {
     setSaving(true);
     setError(null);
     try {
-      if (kind === "block") await onBlock(withComment(reason, comment));
+      if (kind === "block" || kind === "blockco") await onBlock(withComment(reason, comment));
       else if (kind === "inactive") await onInactive(until, withComment(reason, comment));
       else if (kind === "request") await onRequest(sections, comment);
       else await onUnblock(withComment(reason, comment));
@@ -93,7 +101,7 @@ export function ProfileDialog({
     }
   }
 
-  const Icon = kind === "block" ? Ban : kind === "inactive" ? PauseCircle : kind === "request" ? RefreshCw : Unlock;
+  const Icon = blocking ? Ban : kind === "inactive" ? PauseCircle : kind === "request" ? RefreshCw : Unlock;
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -139,7 +147,7 @@ export function ProfileDialog({
           ) : (
             <div className="grid gap-1.5">
               <Label htmlFor="profile-reason">
-                {kind === "block" || kind === "inactive" ? t("Reason") : t("Reason for unblocking")}{" "}
+                {blocking || kind === "inactive" ? t("Reason") : t("Reason for unblocking")}{" "}
                 <span className="text-destructive">*</span>
               </Label>
               <NativeSelect id="profile-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="w-full">
@@ -165,7 +173,7 @@ export function ProfileDialog({
           <Button
             type="submit"
             form="profile-dialog-form"
-            variant={kind === "block" ? "danger" : "default"}
+            variant={blocking ? "danger" : "default"}
             disabled={!valid || saving}
           >
             <Icon size={14} />
@@ -176,6 +184,8 @@ export function ProfileDialog({
                 reactivate: t("Reactivate now"),
                 inactive: t("Set inactive"),
                 request: t("Send request"),
+                blockco: t("Block for this company"),
+                unblockco: t("Unblock"),
               }[kind]
             }
           </Button>
