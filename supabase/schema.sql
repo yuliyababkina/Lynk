@@ -120,6 +120,12 @@ create table if not exists supplier_relations (
   premium boolean not null default false,
   internal_note text,
   group_companies jsonb not null default '[]'::jsonb,  -- {name, erp_system, role, creditor_no, debtor_no, status, status_reason, since}[]
+  id_no_2 text,
+  team_code text,
+  erp_sync_status text check (erp_sync_status is null or erp_sync_status in ('synced','error','not-connected')),
+  erp_synced_at timestamptz,
+  sepa_mandates jsonb not null default '[]'::jsonb,      -- {company, reference, since, status}[]
+  additional_fields jsonb not null default '[]'::jsonb,  -- principal-maintained {label, value, maintained_by}[]
   pending_count integer not null default 0,
   changes_requested_count integer not null default 0,
   created_at timestamptz not null default now(),
@@ -197,7 +203,8 @@ create table if not exists contracts (
   notice_period text,
   time_left_label text,
   status text not null,
-  renewal_sent_at text                                  -- display date; set when a renewal contract goes out
+  renewal_sent_at text,                                 -- display date; set when a renewal contract goes out
+  file_name text                                        -- the signed PDF, shown on the contract row
 );
 
 -- ── Master data governance (four-eyes approval) ─────────────────────────────
@@ -303,6 +310,7 @@ create table if not exists supplier_notes (
   author_name text not null,
   body text not null,
   pinned boolean not null default false,
+  attachments jsonb not null default '[]'::jsonb,       -- {name, file_url}[]
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz

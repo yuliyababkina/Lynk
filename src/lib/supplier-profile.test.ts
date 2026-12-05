@@ -51,6 +51,12 @@ const relation = (over: Partial<SupplierRelation> = {}): SupplierRelation => ({
   premium: false,
   internalNote: null,
   groupCompanies: [gc("Residential"), gc("Commercial"), gc("Hotels")],
+  idNo2: null,
+  teamCode: null,
+  erpSyncStatus: null,
+  erpSyncedAt: null,
+  sepaMandates: [],
+  additionalFields: [],
   ...over,
 });
 

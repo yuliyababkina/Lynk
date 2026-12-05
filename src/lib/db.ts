@@ -33,6 +33,7 @@ import type {
   SupplierRelation,
   GroupCompany,
   SupplierNote,
+  ErpSyncStatus,
 } from "../types";
 
 export interface LynkDataset {
@@ -518,6 +519,12 @@ export interface SupplierRelationRow extends PortalSupplierRelationRow {
   premium: boolean | null;
   internal_note: string | null;
   group_companies: GroupCompanyJson[] | null;
+  id_no_2?: string | null;
+  team_code?: string | null;
+  erp_sync_status?: ErpSyncStatus | null;
+  erp_synced_at?: string | null;
+  sepa_mandates?: { company?: string; reference?: string; since?: string | null; status?: string }[] | null;
+  additional_fields?: { label?: string; value?: string; maintained_by?: string | null }[] | null;
 }
 
 export function mapGroupCompany(g: GroupCompanyJson): GroupCompany {
@@ -546,6 +553,21 @@ export function mapSupplierRelation(row: SupplierRelationRow): SupplierRelation 
     premium: row.premium ?? false,
     internalNote: row.internal_note,
     groupCompanies: (row.group_companies ?? []).map(mapGroupCompany),
+    idNo2: row.id_no_2 ?? null,
+    teamCode: row.team_code ?? null,
+    erpSyncStatus: row.erp_sync_status ?? null,
+    erpSyncedAt: row.erp_synced_at ?? null,
+    sepaMandates: (row.sepa_mandates ?? []).map((m) => ({
+      company: m.company ?? "",
+      reference: m.reference ?? "",
+      since: m.since ?? null,
+      status: m.status ?? "",
+    })),
+    additionalFields: (row.additional_fields ?? []).map((f) => ({
+      label: f.label ?? "",
+      value: f.value ?? "",
+      maintainedBy: f.maintained_by ?? null,
+    })),
   };
 }
 
@@ -651,6 +673,19 @@ export async function setRelationStatusDb(
     })
     .eq("id", relationId);
   if (error) throw new Error(`Saving the supplier status failed: ${error.message}`);
+}
+
+/** Classification: segmentation, premium, ID no. 2, team code. Principal-internal. */
+export async function setRelationClassificationDb(
+  relationId: string,
+  patch: Pick<SupplierRelation, "segmentation" | "premium" | "idNo2" | "teamCode">
+) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_relations")
+    .update({ segmentation: patch.segmentation, premium: patch.premium, id_no_2: patch.idNo2, team_code: patch.teamCode })
+    .eq("id", relationId);
+  if (error) throw new Error(`Saving the classification failed: ${error.message}`);
 }
 
 /** The person who owns this relation. Always a person, never a team (LYNK-115). */

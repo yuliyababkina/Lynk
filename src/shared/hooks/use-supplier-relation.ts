@@ -4,6 +4,7 @@ import {
   fetchSupplierRelationDb,
   insertSupplierActivityDb,
   setGroupCompaniesDb,
+  setRelationClassificationDb,
   setRelationOwnerDb,
   setRelationStatusDb,
 } from "@/lib/db";
@@ -145,6 +146,31 @@ export function useSupplierRelation(supplierId: string) {
     [setGroupCompanyStatus]
   );
 
+  /** Segmentation, premium, ID no. 2 and team code; the changed fields are logged. */
+  const updateClassification = useCallback(
+    async (patch: Pick<SupplierRelation, "segmentation" | "premium" | "idNo2" | "teamCode">) => {
+      if (!relation) return;
+      const show = (v: string | boolean | null) => (v === null || v === "" ? "—" : typeof v === "boolean" ? (v ? "Yes" : "No") : v);
+      const labels: Record<keyof typeof patch, string> = {
+        segmentation: "Segmentation",
+        premium: "Premium",
+        idNo2: "ID no. 2",
+        teamCode: "Team code",
+      };
+      const changed = (Object.keys(labels) as (keyof typeof patch)[]).filter((k) => relation[k] !== patch[k]);
+      if (changed.length === 0) return;
+      await setRelationClassificationDb(relation.id, patch);
+      setRelation({ ...relation, ...patch });
+      await log({
+        action: "Classification updated",
+        detail: changed.map((k) => `${labels[k]}: ${show(relation[k])} → ${show(patch[k])}`).join(" · "),
+        tone: "neutral",
+        kind: "data",
+      });
+    },
+    [relation, setRelation, log]
+  );
+
   /** Assigns the owning person (never a team), or clears it with null. */
   const assignOwner = useCallback(
     async (userId: string | null) => {
@@ -183,6 +209,7 @@ export function useSupplierRelation(supplierId: string) {
     setInactive,
     blockGroupCompany,
     unblockGroupCompany,
+    updateClassification,
     assignOwner,
     requestDataUpdate,
   };

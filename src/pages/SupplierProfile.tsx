@@ -22,13 +22,14 @@ import { PRINCIPAL_ID } from "@/data";
 import type { ActivityEntry, Contract, Ticket, SupplierDoc, ChatContext } from "../types";
 import { ProfileHeader } from "./supplier-profile/profile-header";
 import { OpenTasks } from "./supplier-profile/profile-open-tasks";
+import { InternalSections } from "./supplier-profile/profile-internal";
+import { PRINCIPAL_SHORT } from "@/lib/principal";
 import { ProfileDialog, type ProfileDialogKind } from "./supplier-profile/profile-dialogs";
 import {
   ActivityTab,
   CompanyTab,
   ComplianceTab,
   ContractsTab,
-  InternalSections,
   ServicesTab,
   type ActivityLink,
 } from "./supplier-profile/profile-tabs";
@@ -104,6 +105,7 @@ export function SupplierProfile({
     setInactive,
     blockGroupCompany,
     unblockGroupCompany,
+    updateClassification,
     assignOwner,
     requestDataUpdate,
   } = useSupplierRelation(supplierId);
@@ -284,12 +286,17 @@ export function SupplierProfile({
             today={today}
             onBranch={setBranchId}
             onRequestUpdate={() => setDialog({ kind: "request" })}
+            internal={
+              relation && (
+                <InternalSections
+                  relation={relation}
+                  principal={PRINCIPAL_SHORT}
+                  canEdit
+                  onSaveClassification={updateClassification}
+                />
+              )
+            }
           />
-          {relation && (
-            <div className="mt-4">
-              <InternalSections relation={relation} />
-            </div>
-          )}
         </TabsContent>
         <TabsContent value="services">
           <ServicesTab services={servicesForPrincipal(associate?.services ?? null, PRINCIPAL_ID)} regions={associate?.regions ?? null} />

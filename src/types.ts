@@ -441,6 +441,33 @@ export interface SupplierRelation extends PortalSupplierRelation {
   premium: boolean;
   internalNote: string | null;
   groupCompanies: GroupCompany[];
+  /** Classification. */
+  idNo2: string | null;
+  teamCode: string | null;
+  /** Accounting: ERP sync, null when never set up. */
+  erpSyncStatus: ErpSyncStatus | null;
+  /** ISO timestamp of the last successful sync. */
+  erpSyncedAt: string | null;
+  sepaMandates: SepaMandate[];
+  /** Fields the principal defines and maintains. Supplier-maintained fields are shared data, not here. */
+  additionalFields: AdditionalField[];
+}
+
+export type ErpSyncStatus = "synced" | "error" | "not-connected";
+
+export interface SepaMandate {
+  company: string;
+  reference: string;
+  /** ISO date. */
+  since: string | null;
+  status: string;
+}
+
+export interface AdditionalField {
+  label: string;
+  value: string;
+  /** Who maintains it on the principal side, e.g. "Principal (compliance team)". */
+  maintainedBy: string | null;
 }
 
 /* Supplier notes ------------------------------------------------------------ */

@@ -6,13 +6,15 @@
  *           bring header semantics a fact list doesn't have.
  * @approved Yuliya Babkina, 2026-11-25
  */
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Text } from "@/shared/ui/typography";
 
 export interface Fact {
   /** Already translated. */
   label: string;
-  value: string;
+  /** Usually text; a node for a value with a tag (e.g. a read-only "SAP" badge). */
+  value: ReactNode;
   /** "danger" for a date that has passed, a state that blocks work, or missing
    * required data; "inherited" for a value a branch takes from its head office. */
   tone?: "danger" | "inherited";

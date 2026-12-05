@@ -1,5 +1,5 @@
 import { Fragment, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronRight, FileText, Lock, RefreshCw } from "lucide-react";
+import { ChevronRight, FileText, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +13,7 @@ import { docStatusMeta } from "@/lib/document-status";
 import { formatProfileDate, translateActivityAction } from "@/lib/profile-i18n";
 import { activityDateLabel } from "@/lib/date-phrases";
 import { bankApproval, contactsByArea, isValidToday, type InheritableField } from "@/lib/supplier-profile";
-import { PRINCIPAL_COMPANY, PRINCIPAL_SHORT } from "@/lib/principal";
+import { PRINCIPAL_SHORT } from "@/lib/principal";
 import type {
   ActivityEntry,
   ActivityKind,
@@ -22,7 +22,6 @@ import type {
   Contract,
   SupplierAssociate,
   SupplierDoc,
-  SupplierRelation,
 } from "@/types";
 import { Text } from "@/shared/ui/typography";
 
@@ -143,6 +142,7 @@ export function CompanyTab({
   today,
   onBranch,
   onRequestUpdate,
+  internal,
 }: {
   associate: SupplierAssociate | undefined;
   inherited: Set<InheritableField>;
@@ -151,6 +151,8 @@ export function CompanyTab({
   today: string;
   onBranch: (id: string) => void;
   onRequestUpdate: () => void;
+  /** Principal-only sections after Bank accounts; the supplier view passes none. */
+  internal?: ReactNode;
 }) {
   const { t } = useI18n();
   if (!associate) return <Empty>{t("No company data recorded yet.")}</Empty>;
@@ -252,6 +254,8 @@ export function CompanyTab({
           </Text>
         )}
       </Section>
+
+      {internal}
 
       <Section title={t("Contacts · {count}", { count: (a.contacts ?? []).length })} className="md:col-span-2">
         {groups.length === 0 ? (
@@ -524,61 +528,6 @@ export function ContractsTab({
             </TableBody>
           </Table>
         )}
-      </Section>
-    </div>
-  );
-}
-
-/* Internal (principal-only, shown under Company until step 4 splits it) -------- */
-
-export function InternalSections({ relation }: { relation: SupplierRelation | null }) {
-  const { t } = useI18n();
-  if (!relation) return <Empty>{t("No relation with this supplier yet.")}</Empty>;
-  const classification = [
-    relation.segmentation ? { label: t("Segmentation"), value: relation.segmentation } : null,
-    { label: t("Premium"), value: relation.premium ? t("Yes") : t("No") },
-  ].filter((f): f is Fact => f !== null);
-
-  return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <AlertBanner type="neutral" icon={false} className="md:col-span-2">
-        <span className="flex items-center gap-2">
-          <Lock size={14} aria-hidden="true" />
-          {t("Only visible to {principal}. Never shown to the supplier or to other principals.", { principal: PRINCIPAL_COMPANY })}
-        </span>
-      </AlertBanner>
-
-      <Section title={t("Group companies · {count}", { count: relation.groupCompanies.length })} className="md:col-span-2">
-        {relation.groupCompanies.length === 0 ? (
-          <Empty>{t("Group companies are set up when the prospect is approved.")}</Empty>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("Group company")}</TableHead>
-                <TableHead>{t("ERP")}</TableHead>
-                <TableHead>{t("Role")}</TableHead>
-                <TableHead>{t("Creditor no.")}</TableHead>
-                <TableHead>{t("Debtor no.")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {relation.groupCompanies.map((g) => (
-                <TableRow key={g.name}>
-                  <TableCell>{g.name}</TableCell>
-                  <TableCell>{g.erpSystem ?? "—"}</TableCell>
-                  <TableCell>{g.role ? t(g.role) : "—"}</TableCell>
-                  <TableCell>{g.creditorNo ?? "—"}</TableCell>
-                  <TableCell>{g.debtorNo ?? "—"}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Section>
-
-      <Section title={t("Classification")}>
-        <FactList facts={classification} className="grid-cols-[minmax(120px,38%)_1fr]" />
       </Section>
     </div>
   );

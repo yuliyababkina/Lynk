@@ -523,6 +523,12 @@ export function supplierRelationSeed(principalId: string, supplierId: string): S
     premium: false,
     internalNote: null,
     groupCompanies: [],
+    idNo2: null,
+    teamCode: null,
+    erpSyncStatus: null,
+    erpSyncedAt: null,
+    sepaMandates: [],
+    additionalFields: [],
   };
   if (supplierId !== "bauparts") return empty;
   if (principalId === PRINCIPAL_ID) {
@@ -534,6 +540,15 @@ export function supplierRelationSeed(principalId: string, supplierId: string): S
       segmentation: "A",
       premium: true,
       internalNote: "Preferred partner for scaffolding in Munich area. Framework renewal in negotiation.",
+      idNo2: "300045",
+      teamCode: "PB-01",
+      erpSyncStatus: "synced",
+      erpSyncedAt: "2026-11-12T07:14:00Z",
+      sepaMandates: [{ company: "Urban Habitat Commercial GmbH", reference: "URB-C-000812", since: "2022-04-01", status: "Active (B2B)" }],
+      additionalFields: [
+        { label: "SAP search term 1 / 2", value: "BAUPARTS / MUC", maintainedBy: "Principal" },
+        { label: "KYC compliance check", value: "Passed 10 Mar 2026", maintainedBy: "Principal (compliance team)" },
+      ],
       groupCompanies: [
         { name: "Urban Habitat Residential GmbH", erpSystem: "SAP S/4HANA Residential", role: "Creditor", creditorNo: "300045", debtorNo: null, status: "Active", statusReason: null, since: "2021-03-01" },
         { name: "Urban Habitat Commercial GmbH", erpSystem: "SAP S/4HANA Commercial", role: "Creditor & debtor", creditorNo: "310077", debtorNo: "100812", status: "Active", statusReason: null, since: "2022-04-01" },
@@ -551,6 +566,8 @@ export function supplierRelationSeed(principalId: string, supplierId: string): S
     businessPartnerNo: "NW-88213",
     segmentation: "B",
     internalNote: "Only scaffolding orders.",
+    erpSyncStatus: "not-connected",
+    additionalFields: [{ label: "Framework category", value: "B - regional", maintainedBy: "Principal" }],
     groupCompanies: [
       { name: "Nordwohn AG", erpSystem: "SAP S/4HANA", role: "Creditor", creditorNo: "NW-88213", debtorNo: null, status: "Inactive", statusReason: "Company holidays until 2027-01-06", since: "2026-12-21" },
     ],

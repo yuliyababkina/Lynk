@@ -933,3 +933,35 @@ where exists (select 1 from suppliers where id = 'bauparts')
   and not exists (select 1 from activity_log
                    where supplier_id = 'bauparts' and action = 'Document resubmitted by supplier'
                      and detail = 'Conflict Minerals Declaration');
+
+-- -- LYNK-114: principal-only sections, note attachments, contract file names
+--    (same as 2026-12-05_profile_internal_sections.sql) --------------------
+-- == BauParts relations ======================================================
+update supplier_relations set
+  id_no_2 = '300045',
+  team_code = 'PB-01',
+  erp_sync_status = 'synced',
+  erp_synced_at = timestamptz '2026-11-12 08:14 Europe/Berlin',
+  sepa_mandates = '[{"company":"Urban Habitat Commercial GmbH","reference":"URB-C-000812","since":"2022-04-01","status":"Active (B2B)"}]',
+  additional_fields = '[{"label":"SAP search term 1 / 2","value":"BAUPARTS / MUC","maintained_by":"Principal"},
+                        {"label":"KYC compliance check","value":"Passed 10 Mar 2026","maintained_by":"Principal (compliance team)"}]'
+ where id = 'rel:principal_urban_habitat:bauparts';
+
+update supplier_relations set
+  erp_sync_status = 'not-connected',
+  erp_synced_at = null,
+  additional_fields = '[{"label":"Framework category","value":"B - regional","maintained_by":"Principal"}]'
+ where id = 'rel:principal_nordwohn:bauparts';
+
+-- == Note with the Q2 audit report ===========================================
+insert into supplier_notes (id, relation_id, author_user_id, author_name, body, pinned, attachments, created_at, updated_at)
+select 'note-bauparts-uh-audit', 'rel:principal_urban_habitat:bauparts',
+       (select u.id from users u where u.id = 'u-sabine-mueller'), U&'Sabine M\00FCller',
+       U&'Q2 audit done on site in M\00FCnchen. Report attached.', false,
+       '[{"name":"Audit_Q2-2026.pdf","file_url":"/samples/sample-document.pdf"}]',
+       timestamptz '2026-06-30 16:00 Europe/Berlin', timestamptz '2026-06-30 16:00 Europe/Berlin'
+where exists (select 1 from supplier_relations where id = 'rel:principal_urban_habitat:bauparts')
+on conflict (id) do update set attachments = excluded.attachments;
+
+-- == Framework contract PDF ==================================================
+update contracts set file_name = 'Framework_FWK-2024-0047.pdf' where ref = 'FWK-2024-0047';
