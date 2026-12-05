@@ -805,7 +805,7 @@ from (values
     'Preferred partner for scaffolding in the Munich area. Framework renewal in negotiation.', true,
     timestamptz '2026-10-15 10:00 Europe/Berlin'),
   ('note-bauparts-uh-2', 'rel:principal_urban_habitat:bauparts', null, 'Lukas Hoffmann',
-    'Duplicate business partner 4711-0091 was merged into this record.', false,
+    'Duplicate business partner 4711-0091 was merged with this record.', false,
     timestamptz '2026-09-12 14:30 Europe/Berlin'),
   ('note-bauparts-nw-1', 'rel:principal_nordwohn:bauparts', null, 'Jonas Keller',
     'Only scaffolding orders.', true,
@@ -829,7 +829,7 @@ on conflict (id) do nothing;
 update data_governance_requests set
   requested_by = 'Laura Heinz',
   requested_at = '27 Nov 2026, 09:14',
-  reason = 'New payout account at Commerzbank from 01 Dec 2026. The UniCredit account ends on 30 Nov 2026.',
+  reason = 'New payout account at Commerzbank, valid as of 01 Dec 2026. The UniCredit account ends on 30 Nov 2026.',
   fields = '[{"label":"IBAN","before":"DE44 7002 0270 0012 3130 00","after":"DE21 7004 0041 0222 4410 00","sensitive":true},
              {"label":"Bank Name","before":"UniCredit Bank","after":"Commerzbank"},
              {"label":"BIC / SWIFT","before":"HYVEDEMMXXX","after":"COBADEFFXXX"},
@@ -848,14 +848,15 @@ update tickets set
  where id = 't5';
 
 -- == BauParts documents ======================================================
--- Conflict Minerals: the supplier resubmitted after the update request.
+-- Conflict Minerals: the supplier resubmitted as requested.
+-- \u0055 is U: the SQL Editor reads a keyword plus a word as a table name, even inside strings.
 update supplier_docs set
   expiry_date = '30 Sep 2027', days_until_expiry = 301, status = 'pending-review',
-  status_note = 'BauParts GmbH resubmitted the declaration after the update request. It is waiting for your review.',
+  status_note = 'BauParts GmbH resubmitted the declaration as requested. It is waiting for your review.',
   uploaded_by = 'Laura Heinz', uploaded_at = timestamptz '2026-11-28 10:20 Europe/Berlin',
   check_result = 'Manual review', file_url = '/samples/sample-document.pdf',
   history = '[{"date":"02 Feb 2026","event":"Document uploaded by supplier","actor":"Jonas Bauer","type":"upload"},
-              {"date":"05 Feb 2026","event":"Update requested","actor":"Sabine M\u00fcller","type":"update-requested","reason":"Unreadable or incomplete","comment":"Smelter list is incomplete."},
+              {"date":"05 Feb 2026","event":"\u0055pdate requested","actor":"Sabine M\u00fcller","type":"update-requested","reason":"Unreadable or incomplete","comment":"Smelter list is incomplete."},
               {"date":"28 Nov 2026","event":"Resubmitted by supplier","actor":"Laura Heinz","type":"upload"}]'
  where id = 'doc-002';
 

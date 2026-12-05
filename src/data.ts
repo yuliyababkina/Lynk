@@ -591,7 +591,7 @@ const SUPPLIER_NOTES: SupplierNote[] = [
     relationId: "rel:principal_urban_habitat:bauparts",
     authorUserId: null,
     authorName: "Lukas Hoffmann",
-    body: "Duplicate business partner 4711-0091 was merged into this record.",
+    body: "Duplicate business partner 4711-0091 was merged with this record.",
     pinned: false,
     createdAt: "2026-09-12T12:30:00Z",
     updatedAt: "2026-09-12T12:30:00Z",

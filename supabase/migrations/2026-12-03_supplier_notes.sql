@@ -94,7 +94,7 @@ from (values
     'Preferred partner for scaffolding in the Munich area. Framework renewal in negotiation.', true,
     timestamptz '2026-10-15 10:00 Europe/Berlin'),
   ('note-bauparts-uh-2', 'rel:principal_urban_habitat:bauparts', null, 'Lukas Hoffmann',
-    'Duplicate business partner 4711-0091 was merged into this record.', false,
+    'Duplicate business partner 4711-0091 was merged with this record.', false,
     timestamptz '2026-09-12 14:30 Europe/Berlin'),
   ('note-bauparts-nw-1', 'rel:principal_nordwohn:bauparts', null, 'Jonas Keller',
     'Only scaffolding orders.', true,
