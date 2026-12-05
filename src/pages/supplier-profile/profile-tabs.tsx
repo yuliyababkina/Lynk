@@ -16,7 +16,7 @@ import { docStatusMeta } from "@/lib/document-status";
 import { translateAgeLabel, translateTicketTitle } from "@/lib/ticket-i18n";
 import { formatProfileDate, translateActivityAction } from "@/lib/profile-i18n";
 import { activityDateLabel } from "@/lib/date-phrases";
-import { bankApproval, contactsByArea, isValidToday, type InheritableField, type ProfileWarnings } from "@/lib/supplier-profile";
+import { bankApproval, contactsByArea, isValidToday, type InheritableField } from "@/lib/supplier-profile";
 import { PRINCIPAL_COMPANY, PRINCIPAL_SHORT } from "@/lib/principal";
 import type {
   ActivityEntry,
@@ -130,23 +130,15 @@ const CONTRACT_TONE: Record<Contract["status"], "success" | "warning" | "danger"
   "Opted Out": "neutral",
 };
 
-/* Overview -------------------------------------------------------------------- */
+/* Open tasks ------------------------------------------------------------------ */
 
-export function OverviewTab({
+/** The supplier's open tickets, between the header and the tabs. */
+export function OpenTasks({
   tickets,
   activeTicketId,
   onOpenTicket,
   onTicketAction,
   busyTicketId,
-  docs,
-  contracts,
-  activeContractId,
-  onOpenContract,
-  warnings,
-  keyContacts,
-  activity,
-  activityLink,
-  onOpenTab,
 }: {
   tickets: Ticket[];
   /** The ticket open in the side panel, shown as the selected row. */
@@ -156,143 +148,48 @@ export function OverviewTab({
   /** The row's action button: runs the action, or opens the panel on it when it needs input. */
   onTicketAction: (t: Ticket) => void;
   busyTicketId: string | null;
-  docs: SupplierDoc[];
-  contracts: Contract[];
-  activeContractId: string | undefined;
-  onOpenContract: (c: Contract) => void;
-  warnings: ProfileWarnings;
-  keyContacts: NonNullable<SupplierAssociate["contacts"]>;
-  activity: ActivityEntry[];
-  activityLink: (entry: ActivityEntry) => ActivityLink | null;
-  onOpenTab: (tab: string) => void;
 }) {
   const { t } = useI18n();
-  const approved = docs.filter((d) => d.status === "valid").length;
-  const pending = docs.filter((d) => ["warning-30", "warning-60", "pending-review"].includes(d.status)).length;
-  const problems = warnings.declined.length + warnings.expired.length + warnings.missing.length;
-  const open = (tab: string) => (
-    <Button variant="outline" size="sm" onClick={() => onOpenTab(tab)}>
-      {t("Open")}
-    </Button>
-  );
-
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <Section title={t("Needs attention · {count}", { count: tickets.length })} className="md:col-span-2">
-        {tickets.length === 0 ? (
-          <Empty>{t("Nothing needs your attention.")}</Empty>
-        ) : (
-          <div className="-mx-6 divide-y divide-border border-y border-border">
-            {tickets.map((ticket) => (
-              <TaskRow
-                key={ticket.id}
-                id={ticketRowId(ticket.id)}
-                selected={ticket.id === activeTicketId}
-                onClick={() => onOpenTicket(ticket)}
-                icon={<CriticalityIcon criticality={ticket.criticality} />}
-                title={translateTicketTitle(ticket.title, t)}
-                subline={
-                  <>
-                    {t(criticalityLabel[ticket.criticality])} · {translateAgeLabel(ticket.ageLabel, t)}
-                  </>
-                }
-                action={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busyTicketId === ticket.id}
-                    onClick={(e) => {
-                      // The row opens the panel; the button does its own thing.
-                      e.stopPropagation();
-                      onTicketAction(ticket);
-                    }}
-                    onKeyDown={(e) => e.stopPropagation()}
-                  >
-                    {t(ticket.primaryAction)}
-                  </Button>
-                }
-                assignee={<Chevron />}
-              />
-            ))}
-          </div>
-        )}
-      </Section>
-
-      <Section title={t("Compliance")} action={open("compliance")}>
-        <div className="flex flex-wrap gap-5">
-          {[
-            [approved, t("approved")],
-            [pending, t("expiring or in review")],
-            [problems, t("declined, expired or missing")],
-          ].map(([n, label]) => (
-            <div key={label}>
-              <Text variant="stat" as="div">{n}</Text>
-              <Text variant="small">{label}</Text>
-            </div>
+    <Section title={t("Needs attention · {count}", { count: tickets.length })} className="mt-4">
+      {tickets.length === 0 ? (
+        <Empty>{t("Nothing needs your attention.")}</Empty>
+      ) : (
+        <div className="-mx-6 divide-y divide-border border-y border-border">
+          {tickets.map((ticket) => (
+            <TaskRow
+              key={ticket.id}
+              id={ticketRowId(ticket.id)}
+              selected={ticket.id === activeTicketId}
+              onClick={() => onOpenTicket(ticket)}
+              icon={<CriticalityIcon criticality={ticket.criticality} />}
+              title={translateTicketTitle(ticket.title, t)}
+              subline={
+                <>
+                  {t(criticalityLabel[ticket.criticality])} · {translateAgeLabel(ticket.ageLabel, t)}
+                </>
+              }
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busyTicketId === ticket.id}
+                  onClick={(e) => {
+                    // The row opens the panel; the button does its own thing.
+                    e.stopPropagation();
+                    onTicketAction(ticket);
+                  }}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  {t(ticket.primaryAction)}
+                </Button>
+              }
+              assignee={<Chevron />}
+            />
           ))}
         </div>
-      </Section>
-
-      <Section title={t("Contracts")} action={open("compliance")}>
-        {contracts.length === 0 ? (
-          <Empty>{t("No contracts yet. Contracts are sent after approval.")}</Empty>
-        ) : (
-          <div className="-mx-6 divide-y divide-border">
-            {contracts.map((c) => (
-              <div
-                key={c.id}
-                {...openableRow(contractRowId(c.id), () => onOpenContract(c), c.id === activeContractId, "flex items-center gap-3 px-6 py-2")}
-              >
-                <div className="min-w-0 flex-1">
-                  <Text variant="label">{c.ref}</Text>
-                  <Text variant="small">{t("{type} · until {date}", { type: t(c.type), date: c.endDate })}</Text>
-                </div>
-                <Badge variant={CONTRACT_TONE[c.status]}>{t(c.status)}</Badge>
-                <Chevron />
-              </div>
-            ))}
-          </div>
-        )}
-      </Section>
-
-      <Section
-        title={t("Key contacts")}
-        action={
-          <Button variant="outline" size="sm" onClick={() => onOpenTab("company")}>
-            {t("All contacts")}
-          </Button>
-        }
-      >
-        {keyContacts.length === 0 ? (
-          <Text className="text-critical-ink">{t("No contact for this branch")}</Text>
-        ) : (
-          <div className="divide-y divide-border">
-            {keyContacts.map((c) => (
-              <div key={`${c.name}-${c.area}`} className="py-2 first:pt-0 last:pb-0">
-                <div className="flex items-center justify-between gap-2">
-                  <Text as="span" variant="label">
-                    {c.name} {c.primary && <Badge variant="info">{t("Primary")}</Badge>}
-                  </Text>
-                  <Text as="span" variant="small">{c.area ? t(c.area) : ""}</Text>
-                </div>
-                <Text variant="small">{[c.function && t(c.function), c.phone, c.email].filter(Boolean).join(" · ")}</Text>
-              </div>
-            ))}
-          </div>
-        )}
-      </Section>
-
-      <Section
-        title={t("Recent activity")}
-        action={
-          <Button variant="outline" size="sm" onClick={() => onOpenTab("activity")}>
-            {t("All")}
-          </Button>
-        }
-      >
-        <ActivityList entries={activity.slice(0, 4)} linkOf={activityLink} />
-      </Section>
-    </div>
+      )}
+    </Section>
   );
 }
 
@@ -566,21 +463,15 @@ export function ServicesTab({ services, regions }: { services: AssociateService[
 export function ComplianceTab({
   docs,
   missing,
-  contracts,
   onPreview,
   activeDocId,
   onOpenDoc,
-  activeContractId,
-  onOpenContract,
 }: {
   docs: SupplierDoc[];
   missing: string[];
-  contracts: Contract[];
   onPreview: (doc: SupplierDoc) => void;
   activeDocId: string | undefined;
   onOpenDoc: (doc: SupplierDoc) => void;
-  activeContractId: string | undefined;
-  onOpenContract: (c: Contract) => void;
 }) {
   const { t } = useI18n();
   return (
@@ -650,9 +541,29 @@ export function ComplianceTab({
         )}
       </Section>
 
+    </div>
+  );
+}
+
+/* Contracts ------------------------------------------------------------------- */
+
+export function ContractsTab({
+  contracts,
+  prospect,
+  activeContractId,
+  onOpenContract,
+}: {
+  contracts: Contract[];
+  prospect: boolean;
+  activeContractId: string | undefined;
+  onOpenContract: (c: Contract) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="grid gap-4">
       <Section title={t("Contracts & single price agreements")}>
         {contracts.length === 0 ? (
-          <Empty>{t("No contracts yet.")}</Empty>
+          <Empty>{prospect ? t("No contracts yet. Contracts are sent after approval.") : t("No contracts yet.")}</Empty>
         ) : (
           <Table>
             <TableHeader>
@@ -686,9 +597,9 @@ export function ComplianceTab({
   );
 }
 
-/* Internal -------------------------------------------------------------------- */
+/* Internal (principal-only, shown under Company until step 4 splits it) -------- */
 
-export function InternalTab({ relation }: { relation: SupplierRelation | null }) {
+export function InternalSections({ relation }: { relation: SupplierRelation | null }) {
   const { t } = useI18n();
   if (!relation) return <Empty>{t("No relation with this supplier yet.")}</Empty>;
   const supplierLevel = relation.status === "Blocked" || relation.status === "Inactive";

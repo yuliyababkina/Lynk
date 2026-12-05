@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Lock } from "lucide-react";
 import { useLynkData } from "../lib/lynk-data-context";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TabsTriggerWithCount } from "@/components/yarowa/tabs-trigger-with-count";
@@ -23,8 +22,9 @@ import {
   ActivityTab,
   CompanyTab,
   ComplianceTab,
-  InternalTab,
-  OverviewTab,
+  ContractsTab,
+  InternalSections,
+  OpenTasks,
   ServicesTab,
   type ActivityLink,
 } from "./supplier-profile/profile-tabs";
@@ -39,8 +39,8 @@ const DocumentViewer = lazy(() =>
 /**
  * Supplier profile, principal view (LYNK-114). Structure follows
  * public/wireframes/lynk-114-supplier-profile.html: a header that answers "can
- * we order right now?", then Overview · Company · Services · Compliance ·
- * Internal · Activity. Principal-internal data comes from useSupplierRelation
+ * we order right now?", then Open tasks, then Company · Services · Compliance ·
+ * Contracts · Activity & notes. Principal-internal data comes from useSupplierRelation
  * and is never part of the data the supplier portal loads.
  */
 export function SupplierProfile({
@@ -94,7 +94,7 @@ export function SupplierProfile({
   const { t } = useI18n();
   const { relation, block, unblock, reactivate, setInactive, assignOwner, requestDataUpdate } =
     useSupplierRelation(supplierId);
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState("company");
   const [branchId, setBranchId] = useState<string | undefined>(undefined);
   const [dialog, setDialog] = useState<ProfileDialogKind | null>(null);
   const [previewDoc, setPreviewDoc] = useState<SupplierDoc | null>(null);
@@ -168,8 +168,6 @@ export function SupplierProfile({
   });
   const order = relation ? orderability(relation, onboardingCase, today) : null;
   const activity = activityFor(supplierId);
-  const contacts = associate?.contacts ?? [];
-  const keyContacts = contacts.filter((c) => c.primary || c.area === "Accounting" || c.area === "Emergency");
   /* An activity entry links to the document or contract it names, when that
      object is on file. activity_log stores no object reference, so entries that
      name nothing stay plain text — nothing looks clickable that isn't. */
@@ -188,6 +186,7 @@ export function SupplierProfile({
     return null;
   };
 
+  const contractsNotActive = supplierContracts.filter((c) => c.status !== "Active").length;
   const problemDocs = warnings.declined.length + warnings.expired.length + warnings.missing.length + warnings.expiring.length;
 
   const conversation = relationshipId(PRINCIPAL_ID, supplierId);
@@ -223,9 +222,18 @@ export function SupplierProfile({
         onOpenCompliance={() => setTab("compliance")}
       />
 
+      {relation && (
+        <OpenTasks
+          tickets={openTickets}
+          activeTicketId={activeTicketId}
+          onOpenTicket={(tk) => openTicket(tk)}
+          onTicketAction={(tk) => void ticketAction(tk)}
+          busyTicketId={busyTicketId}
+        />
+      )}
+
       <Tabs value={tab} onValueChange={setTab} className="mt-5 gap-4">
         <TabsList>
-          <TabsTrigger value="overview">{t("Overview")}</TabsTrigger>
           <TabsTrigger value="company">{t("Company")}</TabsTrigger>
           <TabsTrigger value="services">{t("Services")}</TabsTrigger>
           {problemDocs > 0 ? (
@@ -235,30 +243,16 @@ export function SupplierProfile({
           ) : (
             <TabsTrigger value="compliance">{t("Compliance")}</TabsTrigger>
           )}
-          <TabsTrigger value="internal">
-            <Lock size={12} aria-hidden="true" /> {t("Internal")}
-          </TabsTrigger>
-          <TabsTrigger value="activity">{t("Activity")}</TabsTrigger>
+          {contractsNotActive > 0 ? (
+            <TabsTriggerWithCount value="contracts" count={contractsNotActive}>
+              {t("Contracts")}
+            </TabsTriggerWithCount>
+          ) : (
+            <TabsTrigger value="contracts">{t("Contracts")}</TabsTrigger>
+          )}
+          <TabsTrigger value="activity">{t("Activity & notes")}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview">
-          <OverviewTab
-            tickets={openTickets}
-            activeTicketId={activeTicketId}
-            onOpenTicket={(tk) => openTicket(tk)}
-            onTicketAction={(tk) => void ticketAction(tk)}
-            busyTicketId={busyTicketId}
-            docs={supplierDocs}
-            contracts={supplierContracts}
-            activeContractId={activeContractId}
-            onOpenContract={(c) => openContract(c)}
-            warnings={warnings}
-            keyContacts={keyContacts}
-            activity={activity}
-            activityLink={activityLink}
-            onOpenTab={setTab}
-          />
-        </TabsContent>
         <TabsContent value="company">
           <CompanyTab
             associate={associate}
@@ -269,6 +263,11 @@ export function SupplierProfile({
             onBranch={setBranchId}
             onRequestUpdate={() => setDialog("request")}
           />
+          {relation && (
+            <div className="mt-4">
+              <InternalSections relation={relation} />
+            </div>
+          )}
         </TabsContent>
         <TabsContent value="services">
           <ServicesTab services={servicesForPrincipal(associate?.services ?? null, PRINCIPAL_ID)} regions={associate?.regions ?? null} />
@@ -277,16 +276,18 @@ export function SupplierProfile({
           <ComplianceTab
             docs={supplierDocs}
             missing={warnings.missing}
-            contracts={supplierContracts}
             onPreview={setPreviewDoc}
             activeDocId={activeDocId}
             onOpenDoc={(d) => openDoc(d)}
+          />
+        </TabsContent>
+        <TabsContent value="contracts">
+          <ContractsTab
+            contracts={supplierContracts}
+            prospect={relation?.stage === "prospect"}
             activeContractId={activeContractId}
             onOpenContract={(c) => openContract(c)}
           />
-        </TabsContent>
-        <TabsContent value="internal">
-          <InternalTab relation={relation} />
         </TabsContent>
         <TabsContent value="activity">
           <ActivityTab entries={activity} linkOf={activityLink} />

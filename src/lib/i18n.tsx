@@ -1521,6 +1521,7 @@ const DE: Record<string, string> = {
   "Request data update…": "Datenaktualisierung anfordern…",
   "Internal": "Intern",
   "Activity": "Aktivität",
+  "Activity & notes": "Aktivität & Notizen",
   "Needs attention · {count}": "Handlungsbedarf · {count}",
   "Nothing needs your attention.": "Nichts erfordert Ihre Aufmerksamkeit.",
   "approved": "freigegeben",
