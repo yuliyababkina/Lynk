@@ -1,14 +1,17 @@
 import { STANDARD_DOCUMENT_TYPES } from "./onboarding-documents";
+import type { PanelAction, PanelActionId } from "./ticket-panel";
 import type {
   AssociateService,
   BankAccount,
   Contract,
+  Criticality,
   GroupCompany,
   OnboardingCase,
   OnboardingStatus,
   SupplierAssociate,
   SupplierDoc,
   SupplierRelation,
+  Ticket,
 } from "@/types";
 
 /*
@@ -205,6 +208,36 @@ export function contactPicks<T extends { area: string | null; primary: boolean }
   ];
   return picks.filter((c, i) => picks.indexOf(c) === i);
 }
+
+/* Open tasks ---------------------------------------------------------------- */
+
+const PRIORITY: Record<Criticality, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+
+/** At most this many tasks show before "+n more". */
+export const OPEN_TASKS_CAP = 3;
+
+/**
+ * The Open tasks block: by priority (critical first, ties keep their order),
+ * capped at three unless expanded. `more` is how many the cap hides.
+ */
+export function openTasks<T extends Pick<Ticket, "criticality">>(tickets: T[], expanded: boolean): { shown: T[]; more: number; total: number } {
+  const sorted = tickets
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => PRIORITY[a.t.criticality] - PRIORITY[b.t.criticality] || a.i - b.i)
+    .map((x) => x.t);
+  const shown = expanded ? sorted : sorted.slice(0, OPEN_TASKS_CAP);
+  return { shown, more: sorted.length - Math.min(sorted.length, OPEN_TASKS_CAP), total: sorted.length };
+}
+
+/**
+ * Actions a task row runs in place: reminders and approvals. Everything else
+ * (Renew, a reason, a decision on an application) opens the ticket drawer on
+ * that action. A disabled action (e.g. the second approval by the same
+ * person) also opens the drawer, where its note says why.
+ */
+const ROW_ACTIONS: readonly PanelActionId[] = ["doc-remind", "onb-remind", "dgr-endorse", "dgr-final"];
+export const runsFromRow = (action: Pick<PanelAction, "id" | "disabled"> | null) =>
+  Boolean(action && !action.disabled && ROW_ACTIONS.includes(action.id));
 
 /* Notes --------------------------------------------------------------------- */
 

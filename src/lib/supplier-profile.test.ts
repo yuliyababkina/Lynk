@@ -7,10 +7,12 @@ import {
   docsNeedingReview,
   hasWarnings,
   onboardingStep,
+  openTasks,
   orderability,
   pinnedNotes,
   profileIssues,
   profileWarnings,
+  runsFromRow,
   servicesForPrincipal,
   withInheritance,
 } from "./supplier-profile";
@@ -271,5 +273,41 @@ describe("contactsByArea", () => {
     const groups = contactsByArea(hq.contacts);
     expect(groups.map(([area]) => area)).toEqual(["Orders & dispatch", "Accounting", "Management", "Emergency", "Contracts", "Legal"]);
     expect(groups[0][1][0]).toMatchObject({ name: "Laura Heinz", primary: true });
+  });
+});
+
+describe("openTasks — sort and cap", () => {
+  const tk = (id: string, criticality: "critical" | "high" | "medium" | "low") => ({ id, criticality });
+  const list = [tk("m1", "medium"), tk("h1", "high"), tk("c1", "critical"), tk("h2", "high"), tk("l1", "low")];
+
+  it("sorts by priority, keeps order within a priority, shows three", () => {
+    const r = openTasks(list, false);
+    expect(r.shown.map((x) => x.id)).toEqual(["c1", "h1", "h2"]);
+    expect(r.more).toBe(2);
+    expect(r.total).toBe(5);
+  });
+
+  it("expanded shows all, still sorted", () => {
+    expect(openTasks(list, true).shown.map((x) => x.id)).toEqual(["c1", "h1", "h2", "m1", "l1"]);
+  });
+
+  it("three or fewer: nothing hidden", () => {
+    expect(openTasks(list.slice(0, 3), false).more).toBe(0);
+    expect(openTasks([], false)).toEqual({ shown: [], more: 0, total: 0 });
+  });
+});
+
+describe("runsFromRow", () => {
+  it("Remind and Approve run in place", () => {
+    expect(runsFromRow({ id: "doc-remind" })).toBe(true);
+    expect(runsFromRow({ id: "onb-remind" })).toBe(true);
+    expect(runsFromRow({ id: "dgr-final" })).toBe(true);
+    expect(runsFromRow({ id: "dgr-endorse" })).toBe(true);
+  });
+  it("Renew, decisions and disabled actions open the drawer", () => {
+    expect(runsFromRow({ id: "contract-renew" })).toBe(false);
+    expect(runsFromRow({ id: "onb-accept" })).toBe(false);
+    expect(runsFromRow({ id: "dgr-final", disabled: true })).toBe(false);
+    expect(runsFromRow(null)).toBe(false);
   });
 });

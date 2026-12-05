@@ -9,23 +9,6 @@ import { useInviteReminder } from "@/shared/hooks/use-invite-reminder";
 import type { Ticket } from "@/types";
 
 /**
- * Actions that cannot run from a list row: they open a dialog (a reason, a new
- * email), are a decision on an application, or are a four-eyes review where the
- * change itself has to be read first. From a row these open the ticket panel on
- * that action instead of running.
- */
-export const INPUT_ACTIONS: PanelActionId[] = [
-  "doc-revoke",
-  "dgr-reject",
-  "dgr-endorse",
-  "dgr-final",
-  "onb-change-email",
-  "onb-accept",
-  "onb-request-changes",
-  "onb-reject",
-];
-
-/**
  * What a ticket's actions do — one implementation for the ticket panel and for
  * list rows (the supplier profile), so a row's action button can never do
  * something different from the same button in the panel.

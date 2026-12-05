@@ -5,15 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertBanner } from "@/components/yarowa/alert-banner";
-import { CriticalityIcon } from "@/components/yarowa/criticality-icon";
-import { TaskRow } from "@/components/yarowa/task-group-card";
-import { activityRowId, contractRowId, docRowId, ticketRowId } from "./ticket-row-id";
+import { activityRowId, contractRowId, docRowId } from "./ticket-row-id";
 import { cn } from "@/lib/utils";
 import { FactList, type Fact } from "@/components/yarowa/fact-list";
 import { useI18n } from "@/lib/i18n-context";
-import { criticalityLabel } from "@/lib/theme";
 import { docStatusMeta } from "@/lib/document-status";
-import { translateAgeLabel, translateTicketTitle } from "@/lib/ticket-i18n";
 import { formatProfileDate, translateActivityAction } from "@/lib/profile-i18n";
 import { activityDateLabel } from "@/lib/date-phrases";
 import { bankApproval, contactsByArea, isValidToday, type InheritableField } from "@/lib/supplier-profile";
@@ -27,7 +23,6 @@ import type {
   SupplierAssociate,
   SupplierDoc,
   SupplierRelation,
-  Ticket,
 } from "@/types";
 import { Text } from "@/shared/ui/typography";
 
@@ -129,69 +124,6 @@ const CONTRACT_TONE: Record<Contract["status"], "success" | "warning" | "danger"
   "Renewal in Progress": "neutral",
   "Opted Out": "neutral",
 };
-
-/* Open tasks ------------------------------------------------------------------ */
-
-/** The supplier's open tickets, between the header and the tabs. */
-export function OpenTasks({
-  tickets,
-  activeTicketId,
-  onOpenTicket,
-  onTicketAction,
-  busyTicketId,
-}: {
-  tickets: Ticket[];
-  /** The ticket open in the side panel, shown as the selected row. */
-  activeTicketId: string | undefined;
-  /** The row itself: opens the ticket's details. */
-  onOpenTicket: (t: Ticket) => void;
-  /** The row's action button: runs the action, or opens the panel on it when it needs input. */
-  onTicketAction: (t: Ticket) => void;
-  busyTicketId: string | null;
-}) {
-  const { t } = useI18n();
-  return (
-    <Section title={t("Needs attention · {count}", { count: tickets.length })} className="mt-4">
-      {tickets.length === 0 ? (
-        <Empty>{t("Nothing needs your attention.")}</Empty>
-      ) : (
-        <div className="-mx-6 divide-y divide-border border-y border-border">
-          {tickets.map((ticket) => (
-            <TaskRow
-              key={ticket.id}
-              id={ticketRowId(ticket.id)}
-              selected={ticket.id === activeTicketId}
-              onClick={() => onOpenTicket(ticket)}
-              icon={<CriticalityIcon criticality={ticket.criticality} />}
-              title={translateTicketTitle(ticket.title, t)}
-              subline={
-                <>
-                  {t(criticalityLabel[ticket.criticality])} · {translateAgeLabel(ticket.ageLabel, t)}
-                </>
-              }
-              action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busyTicketId === ticket.id}
-                  onClick={(e) => {
-                    // The row opens the panel; the button does its own thing.
-                    e.stopPropagation();
-                    onTicketAction(ticket);
-                  }}
-                  onKeyDown={(e) => e.stopPropagation()}
-                >
-                  {t(ticket.primaryAction)}
-                </Button>
-              }
-              assignee={<Chevron />}
-            />
-          ))}
-        </div>
-      )}
-    </Section>
-  );
-}
 
 /* Company --------------------------------------------------------------------- */
 

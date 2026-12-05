@@ -8,6 +8,7 @@ import {
   orderability,
   pinnedNotes,
   profileIssues,
+  runsFromRow,
   profileWarnings,
   servicesForPrincipal,
   todayIso,
@@ -15,11 +16,12 @@ import {
 } from "@/lib/supplier-profile";
 import { useSupplierRelation } from "@/shared/hooks/use-supplier-relation";
 import { useSupplierNotes } from "@/shared/hooks/use-supplier-notes";
-import { INPUT_ACTIONS, useTicketActions } from "@/shared/hooks/use-ticket-actions";
+import { useTicketActions } from "@/shared/hooks/use-ticket-actions";
 import type { PanelActionId } from "@/lib/ticket-panel";
 import { PRINCIPAL_ID } from "@/data";
 import type { ActivityEntry, Contract, Ticket, SupplierDoc, ChatContext } from "../types";
 import { ProfileHeader } from "./supplier-profile/profile-header";
+import { OpenTasks } from "./supplier-profile/profile-open-tasks";
 import { ProfileDialog, type ProfileDialogKind } from "./supplier-profile/profile-dialogs";
 import {
   ActivityTab,
@@ -27,7 +29,6 @@ import {
   ComplianceTab,
   ContractsTab,
   InternalSections,
-  OpenTasks,
   ServicesTab,
   type ActivityLink,
 } from "./supplier-profile/profile-tabs";
@@ -143,8 +144,9 @@ export function SupplierProfile({
 
   async function ticketAction(ticket: Ticket) {
     const action = primaryActionOf(ticket);
-    // Needs input (a reason, a decision, reading the change): open the panel on it.
-    if (!action || INPUT_ACTIONS.includes(action.id)) {
+    // Only reminders and approvals run from the row; Renew and anything that
+    // needs input open the drawer on that action.
+    if (!action || !runsFromRow(action)) {
       openTicket(ticket, { focusAction: action?.id });
       return;
     }
@@ -243,6 +245,8 @@ export function SupplierProfile({
       {relation && (
         <OpenTasks
           tickets={openTickets}
+          users={users}
+          currentUser={currentUser}
           activeTicketId={activeTicketId}
           onOpenTicket={(tk) => openTicket(tk)}
           onTicketAction={(tk) => void ticketAction(tk)}
