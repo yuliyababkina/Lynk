@@ -8,7 +8,7 @@
 --                       these (PORTAL_RELATION_COLUMNS stays an allow-list).
 --     id_no_2             Classification: ID no. 2
 --     team_code           Classification: team code
---     erp_sync_status     Accounting: 'synced' | 'error' | 'not-connected'
+--     erp_sync_status     Accounting: "synced" | "error" | "not-connected"
 --     erp_synced_at       Accounting: last successful sync
 --     sepa_mandates       Accounting: [{company, reference, since, status}]
 --     additional_fields   Additional fields the principal defines and

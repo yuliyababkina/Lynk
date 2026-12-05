@@ -12,7 +12,7 @@
 --
 -- Schema (supplier_docs):
 --   uploaded_by, uploaded_at   who uploaded the file under review, and when
---   check_result               e.g. 'BZSt online check passed . 03 Nov 2026'
+--   check_result               e.g. "BZSt online check passed . 03 Nov 2026"
 --   requires_four_eyes         approval needs two different people
 --   first_approved_by/_at      the first of the two approvals
 --   data_change_id             the data change the document backs (bank
@@ -129,7 +129,7 @@ on conflict (id) do update set
   first_approved_by = excluded.first_approved_by, first_approved_at = excluded.first_approved_at,
   data_change_id = excluded.data_change_id, file_url = excluded.file_url;
 
--- Heckmann's bank confirmation is four-eyes too (already approved).
+-- The Heckmann bank confirmation is four-eyes too (already approved).
 update supplier_docs set requires_four_eyes = true, does_not_expire = true
  where id = 'doc-heckmann-bank-confirmation';
 

@@ -7,9 +7,9 @@
 --                    Principal-internal: supplier portal code never selects it.
 --                    author_user_id is set when the author is one of our users;
 --                    author_name is stored as written at insert time, because
---                    an author can be another principal's person (Nordwohn) or
+--                    an author can be a person of another principal (Nordwohn) or
 --                    someone without a users row. Soft delete via deleted_at.
---   activity_log     kind gains 'system'. tone becomes the status token set
+--   activity_log     kind gains "system". tone becomes the status token set
 --                    critical | warning | success | medium | low (was
 --                    danger | warning | success | neutral); the timeline dot
 --                    colour is read from tone, never from the text.
@@ -58,7 +58,7 @@ begin
   end loop;
 end $$;
 
--- kind: add 'system'
+-- kind: add "system"
 alter table activity_log add column if not exists kind text;
 alter table activity_log drop constraint if exists activity_log_kind_check;
 alter table activity_log add constraint activity_log_kind_check
@@ -103,7 +103,7 @@ from (values
 where exists (select 1 from supplier_relations r where r.id = v.relation_id)
 on conflict (id) do nothing;
 
--- Any other relation's internal note moves over as a pinned note by its owner.
+-- The internal note of any other relation moves over as a pinned note by its owner.
 insert into supplier_notes (id, relation_id, author_user_id, author_name, body, pinned, created_at, updated_at)
 select 'note-migrated-' || r.id, r.id, r.owner_user_id, coalesce(u.name, 'Unknown'),
        r.internal_note, true, r.created_at, r.created_at
