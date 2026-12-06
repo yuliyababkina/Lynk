@@ -292,6 +292,7 @@ export function SupplierProfile({
           <ComplianceTab
             docs={supplierDocs}
             missing={warnings.missing}
+            today={todayDisplayDate()}
             activeId={review?.id}
             onOpen={(id, rowId) => setReview({ id, from: rowId })}
           />

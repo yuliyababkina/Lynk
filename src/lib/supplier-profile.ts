@@ -333,3 +333,22 @@ export const contractsNotActive = (contracts: Pick<Contract, "status">[]) =>
 /** The principal-side reason line: category, then the internal comment if there is one. */
 export const reasonLine = (reason: { category: string; comment: string }) =>
   reason.comment.trim() ? `${reason.category} — ${reason.comment.trim()}` : reason.category;
+
+/**
+ * Compliance tab heading: the document that expires next, counted from
+ * `today` (display date). Documents that don't expire, have no readable date
+ * or have already expired are skipped; null when none is left.
+ */
+export function nextExpiry(
+  docs: Pick<SupplierDoc, "documentName" | "expiryDate" | "doesNotExpire">[],
+  today: string
+): { documentName: string; expiryDate: string } | null {
+  let next: { documentName: string; expiryDate: string; days: number } | null = null;
+  for (const d of docs) {
+    if (d.doesNotExpire || !d.expiryDate) continue;
+    const days = daysBetween(today, d.expiryDate);
+    if (days === null || days < 0) continue;
+    if (!next || days < next.days) next = { documentName: d.documentName, expiryDate: d.expiryDate, days };
+  }
+  return next && { documentName: next.documentName, expiryDate: next.expiryDate };
+}

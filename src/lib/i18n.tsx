@@ -1751,6 +1751,7 @@ const DE: Record<string, string> = {
   "Scaffold supply": "Gerüststellung",
   "Safety barriers": "Absperrungen",
   "Required documents · {principal} requirements": "Erforderliche Dokumente · Anforderungen von {principal}",
+  "Next expiry: {document} · {date}": "Nächster Ablauf: {document} · {date}",
   "No contracts yet.": "Noch keine Verträge.",
   "Number": "Nummer",
   "No relation with this supplier yet.": "Noch keine Beziehung zu diesem Lieferanten.",

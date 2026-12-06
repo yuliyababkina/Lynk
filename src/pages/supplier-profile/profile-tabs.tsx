@@ -18,6 +18,7 @@ import {
   contactsByArea,
   contractDaysLeft,
   isValidToday,
+  nextExpiry,
   type InheritableField,
 } from "@/lib/supplier-profile";
 import { PRINCIPAL_SHORT } from "@/lib/principal";
@@ -383,20 +384,33 @@ export function ServicesTab({
 export function ComplianceTab({
   docs,
   missing,
+  today,
   activeId,
   onOpen,
 }: {
   docs: SupplierDoc[];
   missing: string[];
+  /** Today as a display date ("06 Dec 2026"), for the next expiry. */
+  today: string;
   /** Review id of the document open in the review lightbox. */
   activeId: string | undefined;
   /** Opens the review lightbox on a document id, or `missing:<name>` for a missing one. */
   onOpen: (reviewId: string, rowId: string) => void;
 }) {
   const { t } = useI18n();
+  const next = nextExpiry(docs, today);
   return (
     <div className="grid gap-4">
-      <Section title={t("Required documents · {principal} requirements", { principal: PRINCIPAL_SHORT })}>
+      <Section
+        title={t("Required documents · {principal} requirements", { principal: PRINCIPAL_SHORT })}
+        action={
+          next && (
+            <Text variant="muted">
+              {t("Next expiry: {document} · {date}", { document: t(next.documentName), date: next.expiryDate })}
+            </Text>
+          )
+        }
+      >
         {docs.length === 0 && missing.length === 0 ? (
           <Empty>{t("No documents on file.")}</Empty>
         ) : (

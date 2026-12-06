@@ -3,6 +3,7 @@ import {
   CONTRACT_DAYS_WARN,
   contractDaysLeft,
   contractsNotActive,
+  nextExpiry,
   bankApproval,
   canBlock,
   contactPicks,
@@ -339,5 +340,20 @@ describe("contracts tab", () => {
     const c = (status: Contract["status"]) => ({ status });
     expect(contractsNotActive([c("Active"), c("Renewal Urgent"), c("Expiring Soon")])).toBe(2);
     expect(contractsNotActive([c("Active")])).toBe(0);
+  });
+});
+
+describe("compliance tab", () => {
+  const doc = (documentName: string, expiryDate: string, doesNotExpire = false) => ({ documentName, expiryDate, doesNotExpire });
+  it("names the document that expires next", () => {
+    expect(
+      nextExpiry([doc("Trade Licence", "30 Jun 2029"), doc("Insurance", "31 Aug 2028"), doc("VAT", "", true)], "06 Dec 2026")
+    ).toEqual({ documentName: "Insurance", expiryDate: "31 Aug 2028" });
+  });
+  it("skips expired, non-expiring and unreadable dates", () => {
+    expect(nextExpiry([doc("Old", "10 Jun 2026"), doc("Forever", "01 Jan 2030", true), doc("Odd", "soon")], "06 Dec 2026")).toBeNull();
+  });
+  it("counts a document expiring today", () => {
+    expect(nextExpiry([doc("Today", "06 Dec 2026")], "06 Dec 2026")?.documentName).toBe("Today");
   });
 });
