@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, lazy, Suspense } from "react";
 import { Sidebar } from "@/components/yarowa/sidebar";
 import { NAV as LYNK_NAV } from "@/lib/lynk-nav";
+import { FEATURES } from "@/lib/features";
 import { Plus, ShieldCheck } from "lucide-react";
 import { SidebarProvider, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
 import { MfeSidebar } from "@/shell/MfeSidebar";
@@ -543,7 +544,8 @@ export default function App({ embedded = false }: AppProps = {}) {
             )}
             {/* Keyed by the record so a second "Open in …" while the workspace is
                 already showing still opens the new record. */}
-            {view === "data-governance" && (
+            {/* LYNK-118: hidden behind FEATURES.dataGovernancePage. */}
+            {view === "data-governance" && FEATURES.dataGovernancePage && (
               <DataGovernance key={pendingSelected ?? ""} initialSelectedId={pendingSelected} />
             )}
             {view === "onboarding" && (
