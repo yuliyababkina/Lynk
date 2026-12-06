@@ -133,6 +133,7 @@ export default function App({ embedded = false }: AppProps = {}) {
     addOnboardingCase,
     unreadRelationships,
     messagesFor,
+    currentUser,
   } = useLynkData();
   const { t } = useI18n();
   /** The PM shell's single open conversation — see ChatDock. */
@@ -497,7 +498,7 @@ export default function App({ embedded = false }: AppProps = {}) {
           currentLabel={VIEW_LABEL[view]}
           onSwitchAccount={embedded ? undefined : handleSwitchAccount}
           showLanguage={!embedded}
-          accountInitials="SM"
+          accountInitials={currentUser.avatarInitials}
           trailing={
             <NotificationBell
               entries={bellEntries}

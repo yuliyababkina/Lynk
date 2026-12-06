@@ -15,11 +15,15 @@ import { Button } from "@/components/ui/button";
 import { NAV } from "@/lib/lynk-nav";
 import { useI18n } from "@/lib/i18n-context";
 import { BRAND_INITIAL, BRAND_NAME } from "@/lib/brand";
+import { PROCUREMENT_MANAGER } from "@/lib/principal";
 import { Heading, Text } from "@/shared/ui/typography";
 import type { View } from "@/App";
 
-// The demo account the manager app is signed in as.
-const SIGNED_IN = { name: "Sabine Müller", initials: "SM" };
+// The demo account the manager app is signed in as: the signed-in principal's manager.
+const SIGNED_IN = {
+  name: PROCUREMENT_MANAGER,
+  initials: PROCUREMENT_MANAGER.split(" ").map((p) => p[0] ?? "").join("").slice(0, 2).toUpperCase(),
+};
 
 export function Sidebar({
   view,
