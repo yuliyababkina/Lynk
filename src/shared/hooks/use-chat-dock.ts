@@ -24,6 +24,8 @@ export interface ChatConversation {
   draftContext?: ChatContext;
   /** Navigation only — opening the thing a message links to. */
   onOpenContext?: (context: ChatContext) => void;
+  /** Whether a context can be opened; one that can't shows as a plain label. Default: all. */
+  canOpenContext?: (context: ChatContext) => boolean;
 }
 
 /**

@@ -381,6 +381,8 @@ export default function App({ embedded = false }: AppProps = {}) {
         else if (context.type === "data-change") navigate("data-governance", context.id);
         else navigate("onboarding", context.id);
       },
+      // LYNK-118: no link to the hidden Data Governance page.
+      canOpenContext: (context) => context.type !== "data-change" || FEATURES.dataGovernancePage,
       ...overrides,
     });
   }
