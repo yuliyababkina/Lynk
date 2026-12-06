@@ -17,7 +17,8 @@ export const Light: Story = {
     await expect(canvas.getByRole("radio", { name: "en" })).toHaveAttribute("aria-checked", "true");
     await userEvent.click(canvas.getByRole("radio", { name: "de" }));
     await expect(canvas.getByRole("radio", { name: "de" })).toHaveAttribute("aria-checked", "true");
-    await expect(canvas.getByRole("group", { name: "Sprache" })).toBeVisible();
+    // A single-select ToggleGroup is a radiogroup (its items are radios), not a group.
+    await expect(await canvas.findByRole("radiogroup", { name: "Sprache" })).toBeVisible();
   },
 };
 
