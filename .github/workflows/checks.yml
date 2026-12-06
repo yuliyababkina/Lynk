@@ -40,3 +40,24 @@ jobs:
       - name: Build
         if: ${{ !cancelled() }}
         run: npm run build
+
+  # Publishes Storybook to Chromatic and runs its visual + interaction tests.
+  # Main only: the token is a repository secret (CHROMATIC_PROJECT_TOKEN).
+  chromatic:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      HUSKY: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Chromatic needs git history to find the baseline build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: chromaui/action@latest
+        with:
+          projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
+          exitZeroOnChanges: true
