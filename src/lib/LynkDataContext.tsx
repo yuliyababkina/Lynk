@@ -23,6 +23,9 @@ import {
   revokeInvitationDb,
   sendContractDb,
   setDocReviewDb,
+  setDocDecisionDb,
+  insertRequestedDocDb,
+  insertSupplierActivityDb,
   updateSupplierDocMetadataDb,
   deleteSupplierDocumentDb,
   acceptTermsDb,
@@ -58,6 +61,7 @@ import {
   PROCUREMENT_MANAGER_ROLE,
 } from "./principal";
 import { PRINCIPAL_ID, USERS } from "../data";
+import { decide, type DocDecision } from "./document-review";
 import type {
   Ticket,
   SupplierDoc,
@@ -104,6 +108,13 @@ export interface LynkDataValue extends LynkDataset {
   companyApprovedIds: Set<string>;
   setCompanyApproved: (supplierId: string, approved: boolean) => void;
   decideRenewal: (doc: SupplierDoc, decision: "accept" | "reject") => void;
+  /**
+   * A decision from the document review lightbox, as the current user. Resolves
+   * with the confirmation message (English source string, {doc} placeholder).
+   * For a missing document pass a doc with status "missing" semantics: no id
+   * on file yet; a request-upload creates its row.
+   */
+  decideDocument: (doc: SupplierDoc, decision: DocDecision, opts?: { missing?: boolean }) => Promise<string>;
   /** Four-eyes review of a master-data change, as the current user. */
   endorseDataChange: (requestId: string) => Promise<void>;
   approveDataChange: (requestId: string) => Promise<void>;
@@ -206,6 +217,10 @@ export interface LynkDataValue extends LynkDataset {
   portalRelationsFor: (supplierId: string) => PortalSupplierRelation[];
   /** The supplier's profile history, newest first. */
   activityFor: (supplierId: string) => ActivityEntry[];
+  /** Reflects a relation status change in every list that shows it (e.g. the Suppliers overview badge). */
+  applyRelationStatus: (relationId: string, status: PortalSupplierRelation["status"]) => void;
+  /** Puts a just-written history entry at the top of the supplier's activity. */
+  appendSupplierActivity: (entry: ActivityEntry) => void;
 }
 
 
@@ -1141,6 +1156,50 @@ export function LynkDataProvider({ children }: { children: ReactNode }) {
     [data?.relations]
   );
 
+  const applyRelationStatus = useCallback((relationId: string, status: PortalSupplierRelation["status"]) => {
+    setData((prev) =>
+      prev ? { ...prev, relations: prev.relations.map((r) => (r.id === relationId ? { ...r, status } : r)) } : prev
+    );
+  }, []);
+
+  const appendSupplierActivity = useCallback((entry: ActivityEntry) => {
+    setData((prev) => (prev ? { ...prev, supplierActivity: [entry, ...prev.supplierActivity] } : prev));
+  }, []);
+
+  const decideDocument = useCallback(
+    async (doc: SupplierDoc, decision: DocDecision, opts?: { missing?: boolean }) => {
+      const outcome = decide(doc, decision, currentUser, new Date());
+      const next: SupplierDoc = { ...doc, ...outcome.patch };
+      if (opts?.missing) await insertRequestedDocDb(next);
+      else await setDocDecisionDb(doc.id, outcome.patch);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              docs: opts?.missing ? [...prev.docs, next] : prev.docs.map((d) => (d.id === doc.id ? next : d)),
+            }
+          : prev
+      );
+      const entry = await insertSupplierActivityDb({
+        ...outcome.activity,
+        supplierId: doc.supplierId,
+        principalId: PRINCIPAL_ID,
+        occurredAt: new Date().toISOString(),
+        actor: currentUser.name,
+        entityName: doc.supplierName,
+      });
+      appendSupplierActivity(entry);
+      if (next.status === "valid") closeDocumentTickets(next, "Review");
+      // The bank confirmation backs the bank account change: its second approval
+      // approves the change as well (four-eyes was already enforced on the document).
+      if (outcome.completesDataChange && doc.dataChangeId) {
+        await approveDataChange(doc.dataChangeId).catch((e) => console.error("[Lynk] approveDataChange failed:", e));
+      }
+      return outcome.message;
+    },
+    [currentUser, appendSupplierActivity, closeDocumentTickets, approveDataChange]
+  );
+
   const activityFor = useCallback(
     (supplierId: string) => (data?.supplierActivity ?? []).filter((e) => e.supplierId === supplierId),
     [data?.supplierActivity]
@@ -1163,6 +1222,7 @@ export function LynkDataProvider({ children }: { children: ReactNode }) {
       companyApprovedIds,
       setCompanyApproved,
       decideRenewal,
+      decideDocument,
       endorseDataChange,
       approveDataChange,
       rejectDataChange,
@@ -1195,6 +1255,8 @@ export function LynkDataProvider({ children }: { children: ReactNode }) {
       associatesFor,
       portalRelationsFor,
       activityFor,
+      applyRelationStatus,
+      appendSupplierActivity,
     };
   }, [
     data,
@@ -1210,6 +1272,7 @@ export function LynkDataProvider({ children }: { children: ReactNode }) {
     companyApprovedIds,
     setCompanyApproved,
     decideRenewal,
+    decideDocument,
     endorseDataChange,
     approveDataChange,
     rejectDataChange,
@@ -1242,6 +1305,8 @@ export function LynkDataProvider({ children }: { children: ReactNode }) {
     associatesFor,
     portalRelationsFor,
     activityFor,
+    applyRelationStatus,
+    appendSupplierActivity,
   ]);
 
   if (!value) {

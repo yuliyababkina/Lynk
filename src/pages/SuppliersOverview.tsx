@@ -11,6 +11,7 @@ import { useI18n } from "@/lib/i18n-context";
 import { relationshipId } from "@/lib/db";
 import { PRINCIPAL_ID } from "@/data";
 import { DEFAULT_WO_SYSTEM } from "@/lib/wo-systems";
+import { effectiveStatus, todayIso } from "@/lib/supplier-profile";
 import type { Supplier } from "../types";
 import { Heading } from "@/shared/ui/typography";
 
@@ -43,8 +44,15 @@ export function SuppliersOverview({
   onInvite: () => void;
   initialSelectedId?: string | null;
 }) {
-  const { suppliers: SUPPLIERS, unreadFor } = useLynkData();
+  const { suppliers: SUPPLIERS, unreadFor, relations } = useLynkData();
   const { t } = useI18n();
+  /* Status has one source: this principal's relation (supplier_relations).
+     Blocked and Inactive come only from there, never from compliance. */
+  const today = todayIso();
+  const statusOf = (supplierId: string) => {
+    const r = relations.find((x) => x.id === relationshipId(PRINCIPAL_ID, supplierId));
+    return r ? effectiveStatus(r, today) : "Approved";
+  };
   const [stage, setStage] = useState<StageFilter>("all");
   const [query, setQuery] = useState("");
 
@@ -108,7 +116,7 @@ export function SuppliersOverview({
                   <TableHead className="h-auto px-4 py-2 whitespace-normal text-muted-foreground">{t("TRADE")}</TableHead>
                   <TableHead className="h-auto px-4 py-2 whitespace-normal text-muted-foreground">{t("REGION")}</TableHead>
                   <TableHead className="h-auto px-4 py-2 whitespace-normal text-muted-foreground">{t("TICKETS")}</TableHead>
-                  <TableHead className="h-auto px-4 py-2 whitespace-normal text-muted-foreground">{t("COMPLIANCE")}</TableHead>
+                  <TableHead className="h-auto px-4 py-2 whitespace-normal text-muted-foreground">{t("STATUS")}</TableHead>
                   <TableHead className="h-auto px-4 py-2 whitespace-normal text-muted-foreground">{t("RATING")}</TableHead>
                 </TableRow>
               </TableHeader>
@@ -160,7 +168,11 @@ export function SuppliersOverview({
                       )}
                     </TableCell>
                     <TableCell className="px-4 py-3 whitespace-normal">
-                      {s.compliance === "—" ? (
+                      {statusOf(s.id) === "Blocked" ? (
+                        <Badge variant="danger">{t("Blocked")}</Badge>
+                      ) : statusOf(s.id) === "Inactive" ? (
+                        <Badge variant="neutral">{t("Inactive")}</Badge>
+                      ) : s.compliance === "—" || s.compliance === "Blocked" ? (
                         <span className="text-muted-foreground">—</span>
                       ) : (
                         <Badge variant={complianceTone[s.compliance]}>{t(s.compliance)}</Badge>

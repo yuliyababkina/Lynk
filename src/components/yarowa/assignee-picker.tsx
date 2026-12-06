@@ -79,6 +79,7 @@ export function AssigneePicker({
   readOnly = false,
   variant = "avatar",
   align = "end",
+  emptyLabel,
 }: {
   /** The current assignee, or null when the task is unassigned. */
   assignee: User | null;
@@ -92,12 +93,14 @@ export function AssigneePicker({
   readOnly?: boolean;
   variant?: "avatar" | "field";
   align?: "start" | "center" | "end";
+  /** What the trigger says while nobody is assigned (default "Unassigned"). Already translated. */
+  emptyLabel?: string;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
 
   const isMine = assignee?.id === currentUser.id;
-  const name = assignee?.name ?? t("Unassigned");
+  const name = assignee?.name ?? emptyLabel ?? t("Unassigned");
   const tooltip = assignee
     ? t("Assigned to {name} · {team}", { name: assignee.name, team: t(assignee.team) })
     : t("Unassigned");

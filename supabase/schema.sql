@@ -72,7 +72,9 @@ create table if not exists supplier_associates (
   correspondence_language text,
   onboarding_status text,
   contacts jsonb,        -- {name, function, area, phone, extension, mobile, email, primary}[]
-  bank_accounts jsonb,   -- {purpose, holder, iban, bic, bank_name, valid_from, valid_until, approval_status}[]
+  bank_accounts jsonb,   -- {purpose, holder, iban, bic, bank_name, valid_from, valid_until, approval_status, approvals, approvals_required}[]
+  services jsonb,        -- {marketplace (principal id), category, service, pricing_type, price, unit, available}[]
+  regions jsonb,         -- {country, state, district, zip_codes}[]
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -92,6 +94,7 @@ create table if not exists users (
   team text not null,
   avatar_initials text not null,
   avatar_url text,                                     -- optional photo; initials otherwise
+  principal_id text not null default 'principal_urban_habitat',  -- tenant the person works for
   created_at timestamptz not null default now()
 );
 
@@ -107,8 +110,15 @@ create table if not exists supplier_relations (
   supplier_id text not null references suppliers(id) on delete cascade,
   stage text not null default 'supplier' check (stage in ('prospect','supplier')),
   status text not null default 'Approved' check (status in ('Approved','Blocked','Inactive')),
-  status_reason text,
+  status_reason text,                                  -- legacy; the app writes category + comment
+  status_reason_category text check (status_reason_category is null or status_reason_category in (
+    'Quality issues','Compliance violation','Payment or fraud suspicion','Contract breach',
+    'Missing document','Company holidays','Capacity limit','Other')),  -- SHARED with the supplier
+  status_comment text,                                 -- INTERNAL, never shown to the supplier
+  status_automatic boolean not null default false,     -- SHARED: system block, lifts itself
   status_until date,
+  status_changed_by text,                              -- display name; 'System' for an automatic change
+  status_changed_at timestamptz,
   role text check (role in ('Creditor','Debtor','Creditor & debtor')),
   business_partner_no text,
   owner_user_id text references users(id) on delete set null,
@@ -116,6 +126,12 @@ create table if not exists supplier_relations (
   premium boolean not null default false,
   internal_note text,
   group_companies jsonb not null default '[]'::jsonb,  -- {name, erp_system, role, creditor_no, debtor_no, status, status_reason, since}[]
+  id_no_2 text,
+  team_code text,
+  erp_sync_status text check (erp_sync_status is null or erp_sync_status in ('synced','error','not-connected')),
+  erp_synced_at timestamptz,
+  sepa_mandates jsonb not null default '[]'::jsonb,      -- {company, reference, since, status}[]
+  additional_fields jsonb not null default '[]'::jsonb,  -- principal-maintained {label, value, maintained_by}[]
   pending_count integer not null default 0,
   changes_requested_count integer not null default 0,
   created_at timestamptz not null default now(),
@@ -123,6 +139,32 @@ create table if not exists supplier_relations (
 );
 
 create index if not exists supplier_relations_supplier_id_idx on supplier_relations (supplier_id);
+
+-- Portal-safe projection of supplier_relations (LYNK-114): only what the supplier may see.
+create or replace view portal_supplier_relations
+  with (security_invoker = true) as
+select
+  r.id,
+  r.principal_id,
+  r.supplier_id,
+  r.stage,
+  r.status,
+  r.status_until,
+  r.pending_count,
+  r.changes_requested_count,
+  r.status_reason_category,
+  r.status_automatic,
+  coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'name', g->>'name',
+             'reason_category', coalesce(g->>'status_reason_category', 'Other')))
+      from jsonb_array_elements(case when jsonb_typeof(r.group_companies) = 'array'
+                                     then r.group_companies else '[]'::jsonb end) g
+     where g->>'status' = 'Blocked'
+  ), '[]'::jsonb) as blocked_companies
+from supplier_relations r;
+
+grant select on portal_supplier_relations to anon, authenticated;
 
 -- ── Task Queue tickets (the triage dashboard) ───────────────────────────────
 create table if not exists tickets (
@@ -140,6 +182,7 @@ create table if not exists tickets (
   resolved boolean not null default false,
   resolved_at timestamptz,
   assignee_id text references users(id) on delete set null,  -- one person or nobody
+  principal_id text not null default 'principal_urban_habitat',  -- whose task
   created_at timestamptz not null default now()
 );
 
@@ -165,7 +208,21 @@ create table if not exists supplier_docs (
   -- review). file_path is the Storage object path; file_url is the public
   -- URL the UI links to directly.
   file_path text,
-  file_url text
+  file_url text,
+  document_type text,                                  -- Certificate / Licence / Insurance Policy / ...
+  issuing_institution text,
+  does_not_expire boolean not null default false,
+  -- Document review (LYNK-114): who uploaded the file under review, the check
+  -- result, and four-eyes approval (two different people). data_change_id is
+  -- the data change the document backs (bank confirmation -> IBAN change).
+  uploaded_by text,
+  uploaded_at timestamptz,
+  check_result text,
+  requires_four_eyes boolean not null default false,
+  first_approved_by text references users(id) on delete set null,
+  first_approved_at timestamptz,
+  data_change_id text,                                  -- fk added below data_governance_requests
+  principal_id text not null default 'principal_urban_habitat'  -- whose requirement
 );
 
 -- ── Contracts ────────────────────────────────────────────────────────────────
@@ -180,7 +237,11 @@ create table if not exists contracts (
   notice_period text,
   time_left_label text,
   status text not null,
-  renewal_sent_at text                                  -- display date; set when a renewal contract goes out
+  renewal_sent_at text,                                 -- display date; set when a renewal contract goes out
+  file_name text,                                       -- the signed PDF, shown on the contract row
+  title text,                                           -- what the contract covers
+  start_date text,                                      -- display date, first day of validity
+  principal_id text not null default 'principal_urban_habitat'  -- whose contract
 );
 
 -- ── Master data governance (four-eyes approval) ─────────────────────────────
@@ -199,6 +260,10 @@ create table if not exists data_governance_requests (
   endorsed_at text,
   rejection_reason text
 );
+
+alter table supplier_docs drop constraint if exists supplier_docs_data_change_id_fkey;
+alter table supplier_docs add constraint supplier_docs_data_change_id_fkey
+  foreign key (data_change_id) references data_governance_requests(id) on delete set null;
 
 -- ── Onboarding / prospect pipeline ──────────────────────────────────────────
 create table if not exists onboarding_cases (
@@ -261,10 +326,34 @@ create table if not exists activity_log (
   detail text,
   -- Set when the entry belongs to one supplier's history (supplier profile).
   supplier_id text references suppliers(id) on delete set null,
-  tone text check (tone in ('warning','success','danger','neutral'))
+  principal_id text,                                   -- whose relation history this is
+  -- Timeline dot colour (status tokens); never derived from the text.
+  tone text constraint activity_log_tone_check check (tone in ('critical','warning','success','medium','low')),
+  kind text constraint activity_log_kind_check check (kind in ('status','document','data','system'))  -- Activity filter
 );
 
 create index if not exists activity_log_supplier_id_idx on activity_log (supplier_id, occurred_at desc);
+create index if not exists activity_log_principal_supplier_idx on activity_log (principal_id, supplier_id, occurred_at desc);
+
+-- ── Supplier notes (internal notes on one relation, LYNK-114) ───────────────
+-- Principal-internal: supplier portal code never selects this table.
+-- author_name is stored as written: an author can be another principal's
+-- person or someone without a users row; author_user_id is set when known.
+-- Soft delete: deleted_at set, the row stays for the activity history.
+create table if not exists supplier_notes (
+  id text primary key default gen_random_uuid()::text,
+  relation_id text not null references supplier_relations(id) on delete cascade,
+  author_user_id text references users(id) on delete set null,
+  author_name text not null,
+  body text not null,
+  pinned boolean not null default false,
+  attachments jsonb not null default '[]'::jsonb,       -- {name, file_url}[]
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz
+);
+
+create index if not exists supplier_notes_relation_idx on supplier_notes (relation_id, created_at desc);
 
 -- ── Principal ↔ Supplier chat ────────────────────────────────────────────────
 -- One flat conversation per principal–supplier relationship. relationship_id is
@@ -315,6 +404,7 @@ alter table onboarding_cases enable row level security;
 alter table catalogues enable row level security;
 alter table catalogue_suppliers enable row level security;
 alter table activity_log enable row level security;
+alter table supplier_notes enable row level security;
 alter table chat_messages enable row level security;
 alter table chat_reads enable row level security;
 
@@ -330,6 +420,7 @@ create policy "anon full access" on onboarding_cases for all using (true) with c
 create policy "anon full access" on catalogues for all using (true) with check (true);
 create policy "anon full access" on catalogue_suppliers for all using (true) with check (true);
 create policy "anon full access" on activity_log for all using (true) with check (true);
+create policy "anon full access" on supplier_notes for all using (true) with check (true);
 create policy "anon full access" on chat_messages for all using (true) with check (true);
 create policy "anon full access" on chat_reads for all using (true) with check (true);
 
@@ -346,6 +437,12 @@ alter table suppliers add column if not exists terms_version text;
 alter table suppliers add column if not exists terms_accepted_by text;
 alter table activity_log add column if not exists supplier_id text references suppliers(id) on delete set null;
 alter table activity_log add column if not exists tone text check (tone in ('warning','success','danger','neutral'));
+alter table activity_log add column if not exists principal_id text;
+alter table activity_log add column if not exists kind text check (kind in ('status','document','data'));
+alter table supplier_associates add column if not exists services jsonb;
+alter table supplier_associates add column if not exists regions jsonb;
+alter table supplier_relations add column if not exists status_changed_by text;
+alter table supplier_relations add column if not exists status_changed_at timestamptz;
 
 -- ── Storage bucket for attached documents (certificates, insurance, etc.) ───
 -- Public bucket + anon insert, matching the "anon full access" approach above

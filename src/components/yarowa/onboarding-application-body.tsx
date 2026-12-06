@@ -25,6 +25,8 @@ const DOC_STATUS_META: Record<DocStatus, { label: string; variant: BadgeVariant 
   "pending-review": { label: "Pending review", variant: "warning-outline" },
   "rejected-resubmit": { label: "Resubmit", variant: "critical-outline" },
   blocked: { label: "Blocked", variant: "critical-outline" },
+  rejected: { label: "Rejected", variant: "critical-outline" },
+  "upload-requested": { label: "Upload requested", variant: "warning-outline" },
 };
 
 function SectionLabel({ icon, children }: { icon?: ReactNode; children: ReactNode }) {

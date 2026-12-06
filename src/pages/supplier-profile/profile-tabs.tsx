@@ -1,0 +1,546 @@
+import { Fragment, type KeyboardEvent, type ReactNode } from "react";
+import { ChevronRight, FileText, RefreshCw } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { AlertBanner } from "@/components/yarowa/alert-banner";
+import { contractRowId, docRowId } from "./ticket-row-id";
+import { missingReviewId } from "./review-documents";
+import { cn } from "@/lib/utils";
+import { FactList, type Fact } from "@/components/yarowa/fact-list";
+import { useI18n } from "@/lib/i18n-context";
+import { docStatusMeta } from "@/lib/document-status";
+import { formatProfileDate } from "@/lib/profile-i18n";
+import {
+  CONTRACT_DAYS_WARN,
+  bankApproval,
+  contactsByArea,
+  contractDaysLeft,
+  isValidToday,
+  nextExpiry,
+  type InheritableField,
+} from "@/lib/supplier-profile";
+import { PRINCIPAL_SHORT } from "@/lib/principal";
+import type {
+  AssociateService,
+  BankAccount,
+  Contract,
+  SupplierAssociate,
+  SupplierDoc,
+} from "@/types";
+import { Text } from "@/shared/ui/typography";
+
+/* Shared ---------------------------------------------------------------------- */
+
+/**
+ * Props that make a row open its object in the side panel — same behaviour as a
+ * Dashboard task row: the whole row is the target, Enter/Space open it, it shows
+ * as selected while its panel is open. Rows without an object get none of this,
+ * so nothing looks clickable that isn't.
+ */
+function openableRow(id: string, onOpen: () => void, selected: boolean, className?: string) {
+  return {
+    id,
+    role: "button" as const,
+    tabIndex: 0,
+    "aria-pressed": selected,
+    onClick: onOpen,
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.target !== e.currentTarget) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        onOpen();
+      }
+    },
+    className: cn(
+      "cursor-pointer transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+      selected && "bg-secondary hover:bg-secondary",
+      className
+    ),
+  };
+}
+
+const Chevron = () => <ChevronRight size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
+
+function Section({ title, action, className, children }: { title: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <Card className={className}>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        {action && <CardAction>{action}</CardAction>}
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <div className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">{children}</div>;
+}
+
+const CONTRACT_TONE: Record<Contract["status"], "success" | "warning" | "danger" | "neutral"> = {
+  Active: "success",
+  "Expiring Soon": "warning",
+  "Renewal Urgent": "warning",
+  "Renewal in Progress": "neutral",
+  "Opted Out": "neutral",
+};
+
+/* Company --------------------------------------------------------------------- */
+
+function bankStatus(b: BankAccount, today: string, t: (s: string, v?: Record<string, string | number>) => string) {
+  const a = bankApproval(b);
+  if (a.status === "Pending") return <Badge variant="warning">{t("Waiting for approval · {given} of {required}", { given: a.given, required: a.required })}</Badge>;
+  if (a.status === "Rejected") return <Badge variant="danger">{t("Rejected")}</Badge>;
+  if (b.validUntil && b.validUntil < today) return <Badge variant="danger">{t("Expired")}</Badge>;
+  return <Badge variant={isValidToday(b, today) ? "success" : "neutral"}>{t("Approved")}</Badge>;
+}
+
+export function CompanyTab({
+  associate,
+  inherited,
+  associates,
+  branchId,
+  today,
+  onBranch,
+  onRequestUpdate,
+  internal,
+}: {
+  associate: SupplierAssociate | undefined;
+  inherited: Set<InheritableField>;
+  associates: SupplierAssociate[];
+  branchId: string | undefined;
+  today: string;
+  onBranch: (id: string) => void;
+  onRequestUpdate: () => void;
+  /** Principal-only sections after Bank accounts; the supplier view passes none. */
+  internal?: ReactNode;
+}) {
+  const { t } = useI18n();
+  if (!associate) return <Empty>{t("No company data recorded yet.")}</Empty>;
+  const a = associate;
+
+  /* A required field that is empty says so; an optional one is left out. */
+  const fact = (label: string, value: string | null | undefined, opts: { required?: boolean; field?: InheritableField } = {}): Fact | null => {
+    if (!value) return opts.required ? { label, value: t("Missing · required"), tone: "danger" } : null;
+    const fromHq = opts.field && inherited.has(opts.field);
+    return { label, value: fromHq ? t("{value} · from HQ", { value }) : value, tone: fromHq ? "inherited" : undefined };
+  };
+  const register = [a.registerNo, a.registerCourt].filter(Boolean).join(" · ") || null;
+  const noTaxId = !a.vatId && !a.taxNumber && !register;
+  const legal = [
+    fact(t("Company name"), a.legalName, { required: true, field: "legalName" }),
+    fact(t("Legal form"), a.legalForm, { required: true, field: "legalForm" }),
+    fact(t("Industry"), a.industry, { field: "industry" }),
+    fact(t("VAT ID"), a.vatId, { field: "vatId" }),
+    fact(t("Tax number"), a.taxNumber, { field: "taxNumber" }),
+    fact(t("Commercial register"), register, { field: "registerNo" }),
+    noTaxId ? { label: t("Tax & register"), value: t("At least one of VAT ID, tax number or register is required"), tone: "danger" as const } : null,
+  ].filter((f): f is Fact => f !== null);
+  const address = [a.street, [a.postcode, a.city].filter(Boolean).join(" "), a.country].filter(Boolean).join(", ") || null;
+  const channels = [
+    fact(t("Address"), address, { required: true }),
+    fact(t("Phone"), a.phone, { required: true }),
+    fact(t("E-mail"), a.email, { required: true, field: "email" }),
+    fact(t("Website"), a.website, { field: "website" }),
+    fact(t("Correspondence language"), a.correspondenceLanguage ? t(a.correspondenceLanguage) : null, { field: "correspondenceLanguage" }),
+  ].filter((f): f is Fact => f !== null);
+  const groups = contactsByArea(a.contacts);
+
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      {!a.isHq && (
+        <AlertBanner type="neutral" className="md:col-span-2">
+          {t("Viewing branch {name}. Grey values are inherited from head office until the branch overrides them.", { name: a.branchName ?? "" })}
+        </AlertBanner>
+      )}
+
+      <Section
+        title={t("Company")}
+        action={
+          // The profile is the principal's view: the principal asks the supplier
+          // to update its own data rather than editing it (LYNK-30, LYNK-32).
+          <Button variant="outline" size="sm" onClick={onRequestUpdate}>
+            <RefreshCw size={14} aria-hidden="true" />
+            {t("Request update")}
+          </Button>
+        }
+      >
+        <FactList facts={legal} className="grid-cols-[minmax(120px,38%)_1fr]" />
+        <div className="mt-3">
+          <Badge variant="neutral">{t("Maintained by supplier")}</Badge>
+        </div>
+      </Section>
+
+      <Section title={t("Address & company contact")}>
+        <FactList facts={channels} className="grid-cols-[minmax(120px,38%)_1fr]" />
+        <Text variant="small" className="mt-3">
+          {t("Company channels, not a person. Personal contacts are listed below.")}
+        </Text>
+      </Section>
+
+      <Section title={t("Bank accounts")} className="md:col-span-2">
+        {(a.bankAccounts ?? []).length === 0 ? (
+          <Text className="text-critical-ink">{t("At least one bank account is required.")}</Text>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("Purpose")}</TableHead>
+                <TableHead>{t("Account holder")}</TableHead>
+                <TableHead>{t("IBAN")}</TableHead>
+                <TableHead>{t("Bank")}</TableHead>
+                <TableHead>{t("Valid")}</TableHead>
+                <TableHead>{t("Status")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {(a.bankAccounts ?? []).map((b, i) => (
+                <TableRow key={`${b.iban}-${b.purpose}-${i}`}>
+                  <TableCell>{t(b.purpose)}</TableCell>
+                  <TableCell>{b.holder}</TableCell>
+                  <TableCell className="font-mono text-xs">{b.iban}</TableCell>
+                  <TableCell>{b.bankName ?? "—"}</TableCell>
+                  <TableCell>
+                    {b.validFrom ? formatProfileDate(b.validFrom) : "—"} – {b.validUntil ? formatProfileDate(b.validUntil) : t("open")}
+                  </TableCell>
+                  <TableCell>{bankStatus(b, today, t)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        {!a.isHq && inherited.has("bankAccounts") && (
+          <Text variant="small" className="mt-3">
+            {t("Bank accounts are kept at head office and apply to all branches.")}
+          </Text>
+        )}
+      </Section>
+
+      {internal}
+
+      <Section title={t("Contacts · {count}", { count: (a.contacts ?? []).length })} className="md:col-span-2">
+        {groups.length === 0 ? (
+          <Text className="text-critical-ink">{t("At least one contact is required for this branch.")}</Text>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("Name")}</TableHead>
+                <TableHead>{t("Function")}</TableHead>
+                <TableHead>{t("Phone")}</TableHead>
+                <TableHead>{t("E-mail")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {groups.map(([area, people]) => (
+                <Fragment key={area}>
+                  <TableRow className="bg-muted hover:bg-muted">
+                    <TableCell colSpan={4} className="py-1">
+                      <Text as="span" variant="eyebrow">{area ? t(area) : t("Other")}</Text>
+                    </TableCell>
+                  </TableRow>
+                  {people.map((c) => (
+                    <TableRow key={`${area}-${c.name}`}>
+                      <TableCell>
+                        {c.name} {c.primary && <Badge variant="info">{t("Primary")}</Badge>}
+                      </TableCell>
+                      <TableCell>{c.function ? t(c.function) : "—"}</TableCell>
+                      <TableCell>
+                        {c.phone ?? "—"}
+                        {c.extension && ` · ${t("ext. {n}", { n: c.extension })}`}
+                        {c.mobile && <Text variant="small">{t("Mobile {n}", { n: c.mobile })}</Text>}
+                      </TableCell>
+                      <TableCell>{c.email ?? "—"}</TableCell>
+                    </TableRow>
+                  ))}
+                </Fragment>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </Section>
+
+      {associates.length > 1 && (
+        <Section title={t("Branches · {count}", { count: associates.length })} className="md:col-span-2">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("Branch")}</TableHead>
+                <TableHead>{t("Address")}</TableHead>
+                <TableHead>{t("Phone")}</TableHead>
+                <TableHead>{t("Onboarding")}</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {associates.map((b) => (
+                <TableRow key={b.id}>
+                  <TableCell>
+                    {b.branchName} {b.isHq && <Badge variant="neutral">{t("HQ")}</Badge>}
+                  </TableCell>
+                  <TableCell>{[b.street, [b.postcode, b.city].filter(Boolean).join(" ")].filter(Boolean).join(", ")}</TableCell>
+                  <TableCell>{b.phone ?? "—"}</TableCell>
+                  <TableCell>
+                    {b.onboardingStatus ? (
+                      <Badge variant={b.onboardingStatus === "Completed" ? "success" : "warning"}>{t(b.onboardingStatus)}</Badge>
+                    ) : (
+                      "—"
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {b.id === branchId ? (
+                      <Badge variant="neutral">{t("Viewing")}</Badge>
+                    ) : (
+                      <Button variant="outline" size="xs" onClick={() => onBranch(b.id)}>
+                        {t("Open")}
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+/* Services -------------------------------------------------------------------- */
+
+/** Pricing that a contract sets ("As per contract", "As per contract (SPA ...)"). */
+const isPerContract = (pricing: string) => pricing.startsWith("As per contract");
+
+export function ServicesTab({
+  services,
+  regions,
+  onOpenContracts,
+}: {
+  services: AssociateService[];
+  regions: SupplierAssociate["regions"];
+  /** "As per contract" pricing links to the Contracts tab. */
+  onOpenContracts: () => void;
+}) {
+  const { t } = useI18n();
+  const regionLines = (regions ?? []).map((r) => [r.state, r.district, r.zipCodes].filter(Boolean).join(" · "));
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Section title={t("Services in the {principal} marketplace", { principal: PRINCIPAL_SHORT })} className="md:col-span-2">
+        {services.length === 0 ? (
+          <Text className="text-critical-ink">{t("At least one service is required.")}</Text>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("Category")}</TableHead>
+                <TableHead>{t("Service")}</TableHead>
+                <TableHead>{t("Pricing")}</TableHead>
+                <TableHead>{t("Price")}</TableHead>
+                <TableHead>{t("Available")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {services.map((s, i) => (
+                <TableRow key={`${s.service}-${i}`}>
+                  <TableCell>{s.category ? t(s.category) : "—"}</TableCell>
+                  <TableCell>{t(s.service)}</TableCell>
+                  <TableCell className="whitespace-normal">
+                    {s.pricingType && isPerContract(s.pricingType) ? (
+                      <Button variant="link" size="xs" className="h-auto p-0 whitespace-normal" onClick={onOpenContracts}>
+                        {t(s.pricingType)}
+                      </Button>
+                    ) : s.pricingType ? (
+                      t(s.pricingType)
+                    ) : (
+                      "—"
+                    )}
+                  </TableCell>
+                  <TableCell>{s.price != null ? `${s.price} €${s.unit ? ` / ${t(s.unit)}` : ""}` : "—"}</TableCell>
+                  <TableCell>{s.available ? t("Yes") : t("No")}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </Section>
+      <Section title={t("Coverage")}>
+        <FactList
+          className="grid-cols-[minmax(120px,38%)_1fr]"
+          facts={[
+            regionLines.length > 0
+              ? { label: t("Servicing regions"), value: regionLines.join("; ") }
+              : { label: t("Servicing regions"), value: t("Missing · required"), tone: "danger" },
+          ]}
+        />
+      </Section>
+    </div>
+  );
+}
+
+/* Compliance ------------------------------------------------------------------ */
+
+export function ComplianceTab({
+  docs,
+  missing,
+  today,
+  activeId,
+  onOpen,
+}: {
+  docs: SupplierDoc[];
+  missing: string[];
+  /** Today as a display date ("06 Dec 2026"), for the next expiry. */
+  today: string;
+  /** Review id of the document open in the review lightbox. */
+  activeId: string | undefined;
+  /** Opens the review lightbox on a document id, or `missing:<name>` for a missing one. */
+  onOpen: (reviewId: string, rowId: string) => void;
+}) {
+  const { t } = useI18n();
+  const next = nextExpiry(docs, today);
+  return (
+    <div className="grid gap-4">
+      <Section
+        title={t("Required documents · {principal} requirements", { principal: PRINCIPAL_SHORT })}
+        action={
+          next && (
+            <Text variant="muted">
+              {t("Next expiry: {document} · {date}", { document: t(next.documentName), date: next.expiryDate })}
+            </Text>
+          )
+        }
+      >
+        {docs.length === 0 && missing.length === 0 ? (
+          <Empty>{t("No documents on file.")}</Empty>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("Document")}</TableHead>
+                <TableHead>{t("Category")}</TableHead>
+                <TableHead>{t("Valid until")}</TableHead>
+                <TableHead>{t("Status")}</TableHead>
+                <TableHead className="w-8" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {docs.map((d) => {
+                const meta = docStatusMeta(d.status);
+                return (
+                  <TableRow
+                    key={d.id}
+                    {...openableRow(docRowId(d.id), () => onOpen(d.id, docRowId(d.id)), d.id === activeId)}
+                  >
+                    <TableCell className="whitespace-normal">
+                      <span className="inline-flex items-center gap-1.5">
+                        {d.fileUrl && <FileText size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />}
+                        {t(d.documentName)}
+                      </span>
+                    </TableCell>
+                    <TableCell>{d.documentCategory ? t(d.documentCategory) : "—"}</TableCell>
+                    <TableCell>{d.expiryDate || "—"}</TableCell>
+                    <TableCell>
+                      <Badge variant={meta.variant}>{t(meta.label)}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Chevron />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+              {missing.map((name) => {
+                const id = missingReviewId(name);
+                const rowId = docRowId(id);
+                return (
+                  <TableRow key={id} {...openableRow(rowId, () => onOpen(id, rowId), id === activeId)}>
+                    <TableCell className="whitespace-normal">{t(name)}</TableCell>
+                    <TableCell>—</TableCell>
+                    <TableCell>—</TableCell>
+                    <TableCell>
+                      <Badge variant={docStatusMeta(undefined).variant}>{t(docStatusMeta(undefined).label)}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Chevron />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </Section>
+
+    </div>
+  );
+}
+
+/* Contracts ------------------------------------------------------------------- */
+
+export function ContractsTab({
+  contracts,
+  prospect,
+  today,
+  onOpenContract,
+}: {
+  contracts: Contract[];
+  prospect: boolean;
+  /** Display date the days left count from. */
+  today: string;
+  /** Opens the contract in Contract Management, where Renew and Terminate live. */
+  onOpenContract: (c: Contract) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="grid gap-4">
+      <Section title={t("Contracts & single price agreements · {count}", { count: contracts.length })}>
+        {contracts.length === 0 ? (
+          <Empty>{prospect ? t("No contracts yet. Contracts are sent after approval.") : t("No contracts yet.")}</Empty>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("Number")}</TableHead>
+                <TableHead>{t("Type")}</TableHead>
+                <TableHead>{t("Title")}</TableHead>
+                <TableHead>{t("Valid")}</TableHead>
+                <TableHead>{t("Days left")}</TableHead>
+                <TableHead>{t("Status")}</TableHead>
+                <TableHead className="w-8" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {contracts.map((c) => {
+                const days = contractDaysLeft(c, today);
+                return (
+                  <TableRow key={c.id} {...openableRow(contractRowId(c.id), () => onOpenContract(c), false)}>
+                    <TableCell className="whitespace-normal">
+                      {c.ref}
+                      {c.fileName && (
+                        <Text as="span" variant="small" className="flex items-center gap-1">
+                          <FileText size={12} aria-hidden="true" /> {c.fileName}
+                        </Text>
+                      )}
+                    </TableCell>
+                    <TableCell>{t(c.type)}</TableCell>
+                    <TableCell className="whitespace-normal">{c.title ?? "—"}</TableCell>
+                    <TableCell>{c.startDate ? `${c.startDate} – ${c.endDate}` : c.endDate || "—"}</TableCell>
+                    <TableCell className={cn(days !== null && days < CONTRACT_DAYS_WARN && "text-destructive")}>
+                      {days === null ? "—" : days < 0 ? t("Expired") : days}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={CONTRACT_TONE[c.status]}>{t(c.status)}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Chevron />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </Section>
+    </div>
+  );
+}

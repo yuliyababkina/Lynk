@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from "./supabase";
 import { toWoSystem } from "./wo-systems";
 import { relationshipId } from "./relationship";
+import { URBAN_HABITAT_ID } from "./principal";
 import * as staticData from "../data";
 import type {
   Supplier,
@@ -25,7 +26,16 @@ import type {
   PortalSupplierRelation,
   ActivityEntry,
   ActivityTone,
+  ActivityKind,
   Contact,
+  BankApprovalStatus,
+  AssociateService,
+  ServiceRegion,
+  SupplierRelation,
+  GroupCompany,
+  SupplierNote,
+  NoteAttachment,
+  ErpSyncStatus,
 } from "../types";
 
 export interface LynkDataset {
@@ -51,8 +61,27 @@ export interface LynkDataset {
   users: User[];
 }
 
-function getStaticDataset(): LynkDataset {
+/** A row with no principal predates the second tenant and belongs to Urban Habitat. */
+export const belongsToTenant = (row: { principalId?: string }, tenantId: string) =>
+  (row.principalId ?? URBAN_HABITAT_ID) === tenantId;
+
+/**
+ * The signed-in principal's slice: its tasks, documents, contracts and people.
+ * Suppliers, associates and relations stay whole; relations carry their own
+ * principal and the screens pick theirs by id.
+ */
+export function scopeToTenant(data: LynkDataset, tenantId: string = staticData.PRINCIPAL_ID): LynkDataset {
   return {
+    ...data,
+    tickets: data.tickets.filter((x) => belongsToTenant(x, tenantId)),
+    docs: data.docs.filter((x) => belongsToTenant(x, tenantId)),
+    contracts: data.contracts.filter((x) => belongsToTenant(x, tenantId)),
+    users: data.users.filter((x) => belongsToTenant(x, tenantId)),
+  };
+}
+
+function getStaticDataset(): LynkDataset {
+  return scopeToTenant({
     suppliers: staticData.SUPPLIERS,
     tickets: staticData.TICKETS,
     docs: staticData.DOCS,
@@ -66,7 +95,7 @@ function getStaticDataset(): LynkDataset {
     associates: staticData.SUPPLIER_ASSOCIATES,
     relations: staticData.SUPPLIER_RELATIONS,
     supplierActivity: staticData.supplierActivitySeed(),
-  };
+  });
 }
 
 /* ---------------------------------------------------------------------- */
@@ -120,6 +149,7 @@ function mapTicket(row: any): Ticket & { resolved?: boolean } {
     // fall back to the seeded mix rather than showing every task unassigned.
     assigneeId:
       "assignee_id" in row ? (row.assignee_id ?? null) : (staticData.SEED_TICKET_ASSIGNEES[row.id] ?? null),
+    principalId: row.principal_id ?? undefined,
   };
 }
 
@@ -132,6 +162,7 @@ function mapUser(row: any): User {
     team: row.team,
     avatarInitials: row.avatar_initials,
     avatarUrl: row.avatar_url ?? null,
+    principalId: row.principal_id ?? undefined,
   };
 }
 
@@ -157,6 +188,14 @@ function mapDoc(row: any): SupplierDoc {
     issuingInstitution: row.issuing_institution ?? undefined,
     doesNotExpire: row.does_not_expire ?? false,
     metadataConfirmed: row.metadata_confirmed ?? false,
+    uploadedBy: row.uploaded_by ?? undefined,
+    uploadedAt: row.uploaded_at ?? undefined,
+    checkResult: row.check_result ?? undefined,
+    requiresFourEyes: row.requires_four_eyes ?? false,
+    firstApprovedBy: row.first_approved_by ?? undefined,
+    firstApprovedAt: row.first_approved_at ?? undefined,
+    dataChangeId: row.data_change_id ?? undefined,
+    principalId: row.principal_id ?? undefined,
   };
 }
 
@@ -174,6 +213,10 @@ function mapContract(row: any): Contract {
     timeLeftLabel: row.time_left_label,
     status: row.status,
     renewalSentAt: row.renewal_sent_at ?? undefined,
+    title: row.title ?? undefined,
+    startDate: row.start_date ?? undefined,
+    fileName: row.file_name ?? undefined,
+    principalId: row.principal_id ?? undefined,
   };
 }
 
@@ -295,6 +338,25 @@ interface BankAccountJson {
   valid_from?: string | null;
   valid_until?: string | null;
   approval_status?: string | null;
+  approvals?: number | null;
+  approvals_required?: number | null;
+}
+
+interface AssociateServiceJson {
+  marketplace?: string | null;
+  category?: string | null;
+  service?: string | null;
+  pricing_type?: string | null;
+  price?: number | null;
+  unit?: string | null;
+  available?: boolean | null;
+}
+
+interface ServiceRegionJson {
+  country?: string | null;
+  state?: string | null;
+  district?: string | null;
+  zip_codes?: string | null;
 }
 
 export interface SupplierAssociateRow {
@@ -320,6 +382,8 @@ export interface SupplierAssociateRow {
   onboarding_status: string | null;
   contacts: AssociateContactJson[] | null;
   bank_accounts: BankAccountJson[] | null;
+  services?: AssociateServiceJson[] | null;
+  regions?: ServiceRegionJson[] | null;
 }
 
 /**
@@ -329,7 +393,23 @@ export interface SupplierAssociateRow {
  * the supplier portal too. LYNK-114 adds a separate, principal-only query.
  */
 export const PORTAL_RELATION_COLUMNS =
-  "id, principal_id, supplier_id, stage, status, pending_count, changes_requested_count";
+  "id, principal_id, supplier_id, stage, status, status_until, pending_count, changes_requested_count, status_reason_category, status_automatic, blocked_companies";
+
+/** The same allow-list before 2026-12-06_portal_status.sql (no view, no shared reason yet). */
+const PORTAL_RELATION_COLUMNS_LEGACY =
+  "id, principal_id, supplier_id, stage, status, status_until, pending_count, changes_requested_count";
+
+/**
+ * Supplier-visible relations from the portal-safe view. Before the view exists,
+ * the table with the legacy allow-list: the portal then shows status without
+ * reasons rather than failing.
+ */
+async function fetchPortalRelations() {
+  const res = await supabase.from("portal_supplier_relations").select(PORTAL_RELATION_COLUMNS);
+  if (!res.error) return res;
+  console.warn("[Lynk] portal_supplier_relations unavailable, run 2026-12-06_portal_status.sql:", res.error.message);
+  return supabase.from("supplier_relations").select(PORTAL_RELATION_COLUMNS_LEGACY);
+}
 
 export interface PortalSupplierRelationRow {
   id: string;
@@ -337,8 +417,12 @@ export interface PortalSupplierRelationRow {
   supplier_id: string;
   stage: PortalSupplierRelation["stage"];
   status: PortalSupplierRelation["status"];
+  status_until?: string | null;
   pending_count: number | null;
   changes_requested_count: number | null;
+  status_reason_category?: string | null;
+  status_automatic?: boolean | null;
+  blocked_companies?: { name?: string; reason_category?: string }[] | null;
 }
 
 export interface SupplierActivityRow {
@@ -348,10 +432,12 @@ export interface SupplierActivityRow {
   actor: string;
   action: string;
   detail: string | null;
-  tone: ActivityTone | null;
+  tone: string | null;
+  principal_id?: string | null;
+  kind?: ActivityKind | null;
 }
 
-const ACTIVITY_COLUMNS = "id, supplier_id, occurred_at, actor, action, detail, tone";
+const ACTIVITY_COLUMNS = "id, supplier_id, occurred_at, actor, action, detail, tone, principal_id, kind";
 
 export function mapAssociateContact(c: AssociateContactJson): AssociateContact {
   return {
@@ -375,8 +461,34 @@ export function mapBankAccount(b: BankAccountJson): BankAccount {
     bankName: b.bank_name ?? null,
     validFrom: b.valid_from ?? null,
     validUntil: b.valid_until ?? null,
-    approvalStatus: b.approval_status ?? "",
+    approvalStatus: toBankApprovalStatus(b.approval_status),
+    approvals: b.approvals ?? null,
+    approvalsRequired: b.approvals_required ?? null,
   };
+}
+
+/** Normalises the stored approval text; anything not approved or rejected is waiting. */
+export function toBankApprovalStatus(value: string | null | undefined): BankApprovalStatus {
+  const v = (value ?? "").toLowerCase();
+  if (v.startsWith("approved")) return "Approved";
+  if (v.startsWith("rejected")) return "Rejected";
+  return "Pending";
+}
+
+export function mapAssociateService(s: AssociateServiceJson): AssociateService {
+  return {
+    marketplace: s.marketplace ?? "",
+    category: s.category ?? null,
+    service: s.service ?? "",
+    pricingType: s.pricing_type ?? null,
+    price: s.price ?? null,
+    unit: s.unit ?? null,
+    available: s.available ?? true,
+  };
+}
+
+export function mapServiceRegion(r: ServiceRegionJson): ServiceRegion {
+  return { country: r.country ?? "", state: r.state ?? null, district: r.district ?? null, zipCodes: r.zip_codes ?? null };
 }
 
 export function mapAssociate(row: SupplierAssociateRow): SupplierAssociate {
@@ -403,6 +515,8 @@ export function mapAssociate(row: SupplierAssociateRow): SupplierAssociate {
     onboardingStatus: row.onboarding_status,
     contacts: row.contacts ? row.contacts.map(mapAssociateContact) : null,
     bankAccounts: row.bank_accounts ? row.bank_accounts.map(mapBankAccount) : null,
+    services: row.services ? row.services.map(mapAssociateService) : null,
+    regions: row.regions ? row.regions.map(mapServiceRegion) : null,
   };
 }
 
@@ -413,9 +527,22 @@ export function mapPortalRelation(row: PortalSupplierRelationRow): PortalSupplie
     supplierId: row.supplier_id,
     stage: row.stage,
     status: row.status,
+    statusUntil: row.status_until ?? null,
     pendingCount: row.pending_count ?? 0,
     changesRequestedCount: row.changes_requested_count ?? 0,
+    statusReasonCategory: row.status_reason_category ?? null,
+    statusAutomatic: row.status_automatic ?? false,
+    blockedCompanies: (row.blocked_companies ?? []).map((b) => ({ name: b.name ?? "", reasonCategory: b.reason_category ?? "Other" })),
   };
+}
+
+const ACTIVITY_TONES: ActivityTone[] = ["critical", "warning", "success", "medium", "low"];
+
+/** Reads a stored tone; the pre-LYNK-114 values (danger, neutral) map onto the token set. */
+export function toActivityTone(tone: string | null | undefined): ActivityTone {
+  if (tone === "danger") return "critical";
+  if (tone && (ACTIVITY_TONES as string[]).includes(tone)) return tone as ActivityTone;
+  return "low";
 }
 
 export function mapSupplierActivity(row: SupplierActivityRow): ActivityEntry {
@@ -426,8 +553,321 @@ export function mapSupplierActivity(row: SupplierActivityRow): ActivityEntry {
     actor: row.actor,
     action: row.action,
     detail: row.detail,
-    tone: row.tone ?? "neutral",
+    tone: toActivityTone(row.tone),
+    principalId: row.principal_id ?? null,
+    kind: row.kind ?? null,
   };
+}
+
+/* ---------------------------------------------------------------------- */
+/* Supplier relation — principal-only (LYNK-114)                           */
+/* ---------------------------------------------------------------------- */
+
+interface GroupCompanyJson {
+  name?: string | null;
+  erp_system?: string | null;
+  role?: GroupCompany["role"];
+  creditor_no?: string | null;
+  debtor_no?: string | null;
+  status?: string | null;
+  status_reason?: string | null;
+  status_reason_category?: string | null;
+  since?: string | null;
+}
+
+export interface SupplierRelationRow extends PortalSupplierRelationRow {
+  status_reason: string | null;
+  status_comment?: string | null;
+  status_changed_by?: string | null;
+  status_changed_at?: string | null;
+  role: SupplierRelation["role"];
+  business_partner_no: string | null;
+  owner_user_id: string | null;
+  segmentation: string | null;
+  premium: boolean | null;
+  internal_note: string | null;
+  group_companies: GroupCompanyJson[] | null;
+  id_no_2?: string | null;
+  team_code?: string | null;
+  erp_sync_status?: ErpSyncStatus | null;
+  erp_synced_at?: string | null;
+  sepa_mandates?: { company?: string; reference?: string; since?: string | null; status?: string }[] | null;
+  additional_fields?: { label?: string; value?: string; maintained_by?: string | null }[] | null;
+}
+
+export function mapGroupCompany(g: GroupCompanyJson): GroupCompany {
+  return {
+    name: g.name ?? "",
+    erpSystem: g.erp_system ?? null,
+    role: g.role ?? null,
+    creditorNo: g.creditor_no ?? null,
+    debtorNo: g.debtor_no ?? null,
+    status: g.status ?? "Active",
+    statusReason: g.status_reason ?? null,
+    statusReasonCategory: g.status_reason_category ?? null,
+    since: g.since ?? null,
+  };
+}
+
+export function mapSupplierRelation(row: SupplierRelationRow): SupplierRelation {
+  const groupCompanies = (row.group_companies ?? []).map(mapGroupCompany);
+  return {
+    ...mapPortalRelation(row),
+    // The principal sees the whole reason; the portal view never carries it.
+    // With a category: "Quality issues — <internal comment>"; older rows keep their text.
+    statusReason: row.status_reason_category
+      ? row.status_comment
+        ? `${row.status_reason_category} — ${row.status_comment}`
+        : row.status_reason_category
+      : row.status_reason,
+    statusComment: row.status_comment ?? null,
+    blockedCompanies: groupCompanies
+      .filter((g) => g.status === "Blocked")
+      .map((g) => ({ name: g.name, reasonCategory: g.statusReasonCategory ?? "Other" })),
+    statusChangedBy: row.status_changed_by ?? null,
+    statusChangedAt: row.status_changed_at ?? null,
+    role: row.role,
+    businessPartnerNo: row.business_partner_no,
+    ownerUserId: row.owner_user_id,
+    segmentation: row.segmentation,
+    premium: row.premium ?? false,
+    internalNote: row.internal_note,
+    groupCompanies,
+    idNo2: row.id_no_2 ?? null,
+    teamCode: row.team_code ?? null,
+    erpSyncStatus: row.erp_sync_status ?? null,
+    erpSyncedAt: row.erp_synced_at ?? null,
+    sepaMandates: (row.sepa_mandates ?? []).map((m) => ({
+      company: m.company ?? "",
+      reference: m.reference ?? "",
+      since: m.since ?? null,
+      status: m.status ?? "",
+    })),
+    additionalFields: (row.additional_fields ?? []).map((f) => ({
+      label: f.label ?? "",
+      value: f.value ?? "",
+      maintainedBy: f.maintained_by ?? null,
+    })),
+  };
+}
+
+/**
+ * The whole relation, principal-internal fields included. Principal screens
+ * only: it is fetched when a supplier profile opens, never in fetchAllData
+ * (which the supplier portal shares). Null when there is no relation yet.
+ */
+export async function fetchSupplierRelationDb(
+  principalId: string,
+  supplierId: string
+): Promise<SupplierRelation | null> {
+  if (!isSupabaseConfigured) return staticData.supplierRelationSeed(principalId, supplierId);
+  const { data, error } = await supabase
+    .from("supplier_relations")
+    .select("*")
+    .eq("id", relationshipId(principalId, supplierId))
+    .maybeSingle();
+  if (error) {
+    console.warn("[Lynk] fetchSupplierRelationDb failed, using static mirror:", error.message);
+    return staticData.supplierRelationSeed(principalId, supplierId);
+  }
+  return data ? mapSupplierRelation(data as SupplierRelationRow) : null;
+}
+
+/* Notes ---------------------------------------------------------------------- */
+
+const NOTE_COLUMNS = "id, relation_id, author_user_id, author_name, body, pinned, attachments, created_at, updated_at";
+
+interface SupplierNoteRow {
+  id: string;
+  relation_id: string;
+  author_user_id: string | null;
+  author_name: string;
+  body: string;
+  pinned: boolean;
+  attachments: { name?: string; file_url?: string }[] | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export const mapSupplierNote = (row: SupplierNoteRow): SupplierNote => ({
+  id: row.id,
+  relationId: row.relation_id,
+  authorUserId: row.author_user_id,
+  authorName: row.author_name,
+  body: row.body,
+  pinned: row.pinned,
+  attachments: (row.attachments ?? []).map((a) => ({ name: a.name ?? "", fileUrl: a.file_url ?? "" })),
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+/** A relation's internal notes, deleted ones left out. Principal screens only. */
+export async function fetchSupplierNotesDb(relationId: string): Promise<SupplierNote[]> {
+  if (!isSupabaseConfigured) return staticData.supplierNotesSeed(relationId);
+  const { data, error } = await supabase
+    .from("supplier_notes")
+    .select(NOTE_COLUMNS)
+    .eq("relation_id", relationId)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false });
+  if (error) {
+    console.warn("[Lynk] fetchSupplierNotesDb failed, using static mirror:", error.message);
+    return staticData.supplierNotesSeed(relationId);
+  }
+  return (data as SupplierNoteRow[]).map(mapSupplierNote);
+}
+
+const noteAttachmentsJson = (attachments: NoteAttachment[]) =>
+  attachments.map((a) => ({ name: a.name, file_url: a.fileUrl }));
+
+/** Adds an internal note. Returns the note as stored (or as it would be, without Supabase). */
+export async function insertSupplierNoteDb(
+  note: Pick<SupplierNote, "relationId" | "authorUserId" | "authorName" | "body" | "pinned" | "attachments">
+): Promise<SupplierNote> {
+  const now = new Date().toISOString();
+  const local: SupplierNote = { ...note, id: `local-note-${Date.now()}`, createdAt: now, updatedAt: now };
+  if (!isSupabaseConfigured) return local;
+  const { data, error } = await supabase
+    .from("supplier_notes")
+    .insert({
+      relation_id: note.relationId,
+      author_user_id: note.authorUserId,
+      author_name: note.authorName,
+      body: note.body,
+      pinned: note.pinned,
+      attachments: noteAttachmentsJson(note.attachments),
+    })
+    .select(NOTE_COLUMNS)
+    .single();
+  if (error) throw new Error(error.message);
+  return mapSupplierNote(data as SupplierNoteRow);
+}
+
+/** Edits a note's text or pin. */
+export async function updateSupplierNoteDb(id: string, patch: Partial<Pick<SupplierNote, "body" | "pinned">>) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_notes")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+/** Soft delete: the row stays for the audit trail, the timeline leaves it out. */
+export async function deleteSupplierNoteDb(id: string) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.from("supplier_notes").update({ deleted_at: new Date().toISOString() }).eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+/** Uploads a file for a note. Internal: stored under notes/, never listed in the portal. */
+export async function uploadNoteAttachmentDb(relationId: string, file: File): Promise<NoteAttachment> {
+  if (!isSupabaseConfigured) return { name: file.name, fileUrl: URL.createObjectURL(file) };
+  const safe = file.name.replace(/[^A-Za-z0-9._-]+/g, "_");
+  const path = `notes/${relationId.replace(/[^A-Za-z0-9_-]+/g, "_")}/${Date.now()}-${safe}`;
+  const { error } = await supabase.storage.from(DOCUMENTS_BUCKET).upload(path, file, { contentType: file.type || undefined });
+  if (error) throw new Error(`Upload failed: ${error.message}`);
+  return { name: file.name, fileUrl: supabase.storage.from(DOCUMENTS_BUCKET).getPublicUrl(path).data.publicUrl };
+}
+
+/** A relation's group companies, written back whole (status per company). */
+export async function setGroupCompaniesDb(relationId: string, groupCompanies: GroupCompany[]) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_relations")
+    .update({
+      group_companies: groupCompanies.map((g) => ({
+        name: g.name,
+        erp_system: g.erpSystem,
+        role: g.role,
+        creditor_no: g.creditorNo,
+        debtor_no: g.debtorNo,
+        status: g.status,
+        status_reason: g.statusReason,
+        status_reason_category: g.statusReasonCategory,
+        since: g.since,
+      })),
+    })
+    .eq("id", relationId);
+  if (error) throw new Error(`Saving the group company status failed: ${error.message}`);
+}
+
+/** Block, unblock or set inactive: the relation's status, why, until when, by whom. */
+export async function setRelationStatusDb(
+  relationId: string,
+  patch: Pick<
+    SupplierRelation,
+    "status" | "statusReason" | "statusReasonCategory" | "statusComment" | "statusUntil" | "statusChangedBy" | "statusChangedAt"
+  >
+) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_relations")
+    .update({
+      status: patch.status,
+      status_reason: patch.statusReason,
+      status_reason_category: patch.statusReasonCategory,
+      status_comment: patch.statusComment,
+      // A person changed it: whatever the system had set is no longer automatic.
+      status_automatic: false,
+      status_until: patch.statusUntil,
+      status_changed_by: patch.statusChangedBy,
+      status_changed_at: patch.statusChangedAt,
+    })
+    .eq("id", relationId);
+  if (error) throw new Error(`Saving the supplier status failed: ${error.message}`);
+}
+
+/** Classification: segmentation, premium, ID no. 2, team code. Principal-internal. */
+export async function setRelationClassificationDb(
+  relationId: string,
+  patch: Pick<SupplierRelation, "segmentation" | "premium" | "idNo2" | "teamCode">
+) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_relations")
+    .update({ segmentation: patch.segmentation, premium: patch.premium, id_no_2: patch.idNo2, team_code: patch.teamCode })
+    .eq("id", relationId);
+  if (error) throw new Error(`Saving the classification failed: ${error.message}`);
+}
+
+/** The person who owns this relation. Always a person, never a team (LYNK-115). */
+export async function setRelationOwnerDb(relationId: string, ownerUserId: string | null) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_relations")
+    .update({ owner_user_id: ownerUserId })
+    .eq("id", relationId);
+  if (error) throw new Error(`Saving the owner failed: ${error.message}`);
+}
+
+/**
+ * One entry in a supplier's profile history. Returns the entry as stored (or
+ * as it would be, without Supabase) so the caller can show it straight away.
+ */
+export async function insertSupplierActivityDb(entry: Omit<ActivityEntry, "id"> & { entityName: string }): Promise<ActivityEntry> {
+  const local: ActivityEntry = { ...entry, id: `local-${Date.now()}` };
+  if (!isSupabaseConfigured) return local;
+  const { data, error } = await supabase
+    .from("activity_log")
+    .insert({
+      occurred_at: entry.occurredAt,
+      actor: entry.actor,
+      entity_name: entry.entityName,
+      supplier_id: entry.supplierId,
+      principal_id: entry.principalId,
+      action: entry.action,
+      detail: entry.detail,
+      tone: entry.tone,
+      kind: entry.kind,
+    })
+    .select(ACTIVITY_COLUMNS)
+    .maybeSingle();
+  if (error) {
+    console.error("[Lynk] insertSupplierActivityDb failed:", error.message);
+    return local;
+  }
+  return data ? mapSupplierActivity(data as SupplierActivityRow) : local;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -473,11 +913,13 @@ export async function fetchAllData(): Promise<LynkDataset> {
     supabase.from("chat_reads").select("*"),
     supabase.from("users").select("*").order("name"),
     supabase.from("supplier_associates").select("*").order("supplier_id").order("is_hq", { ascending: false }),
-    supabase.from("supplier_relations").select(PORTAL_RELATION_COLUMNS),
+    fetchPortalRelations(),
     supabase
       .from("activity_log")
       .select(ACTIVITY_COLUMNS)
       .not("supplier_id", "is", null)
+      // This tenant's relation history only — another principal's entries never load.
+      .or(`principal_id.eq.${staticData.PRINCIPAL_ID},principal_id.is.null`)
       .order("occurred_at", { ascending: false }),
   ]);
 
@@ -560,7 +1002,7 @@ export async function fetchAllData(): Promise<LynkDataset> {
     return getStaticDataset();
   }
 
-  return {
+  return scopeToTenant({
     suppliers,
     tickets,
     docs,
@@ -582,7 +1024,7 @@ export async function fetchAllData(): Promise<LynkDataset> {
     supplierActivity: associatesMissing
       ? staticData.supplierActivitySeed()
       : ((activityRes.data ?? []) as SupplierActivityRow[]).map(mapSupplierActivity),
-  };
+  });
 }
 
 /* ---------------------------------------------------------------------- */
@@ -711,6 +1153,47 @@ export async function acceptRenewalDb(doc: SupplierDoc, daysUntilExpiry: number 
   }
   const { error } = await supabase.from("supplier_docs").update(patch).eq("id", doc.id);
   if (error) console.error("[Lynk] acceptRenewalDb failed:", error.message);
+}
+
+/**
+ * Writes a review decision from the document review lightbox: status, check
+ * result, history and the four-eyes first approval.
+ */
+export async function setDocDecisionDb(
+  docId: string,
+  patch: Pick<SupplierDoc, "status" | "history" | "checkResult" | "firstApprovedBy" | "firstApprovedAt">
+) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_docs")
+    .update({
+      status: patch.status,
+      history: patch.history,
+      check_result: patch.checkResult ?? null,
+      first_approved_by: patch.firstApprovedBy ?? null,
+      first_approved_at: patch.firstApprovedAt ?? null,
+    })
+    .eq("id", docId);
+  if (error) throw new Error(error.message);
+}
+
+/** A required document the supplier has not uploaded: the request becomes a row. */
+export async function insertRequestedDocDb(doc: SupplierDoc) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.from("supplier_docs").insert({
+    id: doc.id,
+    supplier_id: doc.supplierId,
+    supplier_name: doc.supplierName,
+    trade: doc.trade,
+    document_name: doc.documentName,
+    document_category: doc.documentCategory || null,
+    expiry_date: null,
+    days_until_expiry: 0,
+    status: doc.status,
+    status_note: doc.statusNote ?? null,
+    history: doc.history,
+  });
+  if (error) throw new Error(error.message);
 }
 
 export async function setDocStatusDb(docId: string, status: DocStatus) {
@@ -1192,7 +1675,23 @@ export function associateToRow(a: SupplierAssociate): SupplierAssociateRow {
           valid_from: b.validFrom,
           valid_until: b.validUntil,
           approval_status: b.approvalStatus,
+          approvals: b.approvals,
+          approvals_required: b.approvalsRequired,
         }))
+      : null,
+    services: a.services
+      ? a.services.map((x) => ({
+          marketplace: x.marketplace,
+          category: x.category,
+          service: x.service,
+          pricing_type: x.pricingType,
+          price: x.price,
+          unit: x.unit,
+          available: x.available,
+        }))
+      : null,
+    regions: a.regions
+      ? a.regions.map((r) => ({ country: r.country, state: r.state, district: r.district, zip_codes: r.zipCodes }))
       : null,
   };
 }

@@ -16,6 +16,8 @@ const STATUS_META: Record<DocStatus, { label: string; tone: "success" | "warning
   "pending-review": { label: "Pending Review", tone: "info" },
   "rejected-resubmit": { label: "Rejected — Resubmit", tone: "danger" },
   blocked: { label: "Blocked", tone: "neutral" },
+  rejected: { label: "Rejected", tone: "danger" },
+  "upload-requested": { label: "Upload requested", tone: "info" },
 };
 
 const TABS = ["All", "Action Required", "Warnings", "Pending Review", "Blocked", "Compliant"] as const;

@@ -6,15 +6,18 @@
  *           bring header semantics a fact list doesn't have.
  * @approved Yuliya Babkina, 2026-11-25
  */
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Text } from "@/shared/ui/typography";
 
 export interface Fact {
   /** Already translated. */
   label: string;
-  value: string;
-  /** "danger" for a date that has passed or a state that blocks work. */
-  tone?: "danger";
+  /** Usually text; a node for a value with a tag (e.g. a read-only "SAP" badge). */
+  value: ReactNode;
+  /** "danger" for a date that has passed, a state that blocks work, or missing
+   * required data; "inherited" for a value a branch takes from its head office. */
+  tone?: "danger" | "inherited";
 }
 
 export function FactList({ facts, className }: { facts: Fact[]; className?: string }) {
@@ -25,7 +28,14 @@ export function FactList({ facts, className }: { facts: Fact[]; className?: stri
         <div key={f.label} className="contents">
           <dt className="pt-px text-xs text-muted-foreground">{f.label}</dt>
           <dd className="min-w-0">
-            <Text as="span" variant="label" className={cn(f.tone === "danger" && "text-critical-ink")}>
+            <Text
+              as="span"
+              variant="label"
+              className={cn(
+                f.tone === "danger" && "text-critical-ink",
+                f.tone === "inherited" && "font-normal text-muted-foreground italic"
+              )}
+            >
               {f.value}
             </Text>
           </dd>

@@ -22,6 +22,7 @@ import { toast } from "@/lib/toast";
 import { useI18n } from "@/lib/i18n-context";
 import { Button } from "@/components/ui/button";
 import { Heading, Text } from "@/shared/ui/typography";
+import { useEscapeToClose } from "@/shared/hooks/use-escape-to-close";
 
 // Document-history timeline — icon + colour per event type.
 const EVENT_META: Record<ComplianceEventType, { icon: LucideIcon; color: string }> = {
@@ -31,6 +32,11 @@ const EVENT_META: Record<ComplianceEventType, { icon: LucideIcon; color: string 
   notification: { icon: Send, color: "text-medium-ink" },
   blocked: { icon: Ban, color: "text-critical-ink" },
   upload: { icon: Upload, color: "text-success-ink" },
+  approved: { icon: CheckCircle2, color: "text-success-ink" },
+  "first-approval": { icon: CheckCircle2, color: "text-success-ink" },
+  "update-requested": { icon: Send, color: "text-warning-ink" },
+  rejected: { icon: Ban, color: "text-critical-ink" },
+  "upload-requested": { icon: Send, color: "text-warning-ink" },
 };
 
 export function ComplianceDrawer({
@@ -73,6 +79,8 @@ export function ComplianceDrawer({
 
   const remind = panel.actions.find((a) => a.id === "doc-remind");
   const canRevoke = panel.actions.some((a) => a.id === "doc-revoke");
+
+  useEscapeToClose(onClose);
 
   return (
     <div className="w-[380px] shrink-0 border-l border-border bg-card h-full overflow-y-auto animate-in slide-in-from-right-6 fade-in duration-200">

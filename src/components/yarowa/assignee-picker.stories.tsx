@@ -76,6 +76,9 @@ export const Field: Story = { args: { assignee: TEAMMATE, variant: "field" } };
 
 export const FieldUnassigned: Story = { args: { assignee: null, variant: "field" } };
 
+/** Empty state with its own call to action — the supplier profile's owner field (LYNK-114). */
+export const FieldWithEmptyLabel: Story = { args: { assignee: null, variant: "field", emptyLabel: "Assign owner" } };
+
 /** Long German double-barrelled names must truncate, not push the layout. */
 export const LongGermanName: Story = {
   args: { assignee: LONG_NAME, variant: "field" },

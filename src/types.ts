@@ -37,6 +37,8 @@ export interface Ticket {
   resolved?: boolean;
   /** The one person who owns the task, or null when nobody does. Never a team. */
   assigneeId?: string | null;
+  /** The principal whose task this is; Urban Habitat when not set. */
+  principalId?: string;
 }
 
 /**
@@ -54,6 +56,8 @@ export interface User {
   avatarInitials: string;
   /** Optional photo. Replaces the initials when set; initials show if it fails to load. */
   avatarUrl?: string | null;
+  /** The principal (tenant) this person works for; Urban Habitat when not set. */
+  principalId?: string;
 }
 
 export type SupplierStage = "prospect" | "supplier" | "inactive";
@@ -103,7 +107,11 @@ export type DocStatus =
   | "warning-30"
   | "pending-review"
   | "rejected-resubmit"
-  | "blocked";
+  | "blocked"
+  /** Rejected for good: the supplier cannot resubmit this file. */
+  | "rejected"
+  /** A missing document was requested from the supplier. */
+  | "upload-requested";
 
 export type ComplianceEventType =
   | "verified"
@@ -111,13 +119,22 @@ export type ComplianceEventType =
   | "reminder"
   | "notification"
   | "blocked"
-  | "upload";
+  | "upload"
+  | "approved"
+  | "first-approval"
+  | "update-requested"
+  | "rejected"
+  | "upload-requested";
 
 export interface ComplianceEvent {
   date: string;
   event: string;
   actor: string;
   type?: ComplianceEventType;
+  /** Reason picked in the review decision (request update, reject). */
+  reason?: string;
+  /** Free text that went with the decision. */
+  comment?: string;
 }
 
 export interface RenewalUpload {
@@ -160,6 +177,20 @@ export interface SupplierDoc {
   doesNotExpire?: boolean;
   /** True once the uploader reviewed the pre-filled metadata instead of accepting it blindly. */
   metadataConfirmed?: boolean;
+  /** Who uploaded the current file, and when (ISO). */
+  uploadedBy?: string;
+  uploadedAt?: string;
+  /** Result of the automatic or manual check, shown in the review details. */
+  checkResult?: string;
+  /** Four-eyes: two different people must approve. */
+  requiresFourEyes?: boolean;
+  /** User id of the first approver, while the second approval is pending. */
+  firstApprovedBy?: string;
+  firstApprovedAt?: string;
+  /** The data change request this document backs (e.g. a new bank account). */
+  dataChangeId?: string;
+  /** The principal whose requirement this document meets; Urban Habitat when not set. */
+  principalId?: string;
 }
 
 export type ContractStatus = "Active" | "Expiring Soon" | "Renewal Urgent" | "Renewal in Progress" | "Opted Out";
@@ -177,6 +208,14 @@ export interface Contract {
   status: ContractStatus;
   /** When the renewal contract went out for signature (display date). */
   renewalSentAt?: string;
+  /** What the contract covers, e.g. "Scaffolding and site safety Bavaria". */
+  title?: string;
+  /** First day of validity (display date, like endDate). */
+  startDate?: string;
+  /** The signed PDF's file name. */
+  fileName?: string;
+  /** The principal this contract is with; Urban Habitat when not set. */
+  principalId?: string;
 }
 
 export interface DataGovernanceRequest {
@@ -314,6 +353,8 @@ export interface AssociateContact {
   primary: boolean;
 }
 
+export type BankApprovalStatus = "Approved" | "Pending" | "Rejected";
+
 /** Stored as jsonb on `supplier_associates.bank_accounts`; dates are ISO (yyyy-mm-dd). */
 export interface BankAccount {
   purpose: string;
@@ -323,7 +364,31 @@ export interface BankAccount {
   bankName: string | null;
   validFrom: string | null;
   validUntil: string | null;
-  approvalStatus: string;
+  /** Four-eyes state of this account. */
+  approvalStatus: BankApprovalStatus;
+  /** Approvals given so far / needed (four eyes = 2). Null when not tracked. */
+  approvals: number | null;
+  approvalsRequired: number | null;
+}
+
+/** One service an associate offers on one principal's marketplace (jsonb on supplier_associates.services). */
+export interface AssociateService {
+  /** The principal whose marketplace this is — a principal only sees its own. */
+  marketplace: string;
+  category: string | null;
+  service: string;
+  pricingType: string | null;
+  price: number | null;
+  unit: string | null;
+  available: boolean;
+}
+
+/** One servicing region of an associate (jsonb on supplier_associates.regions). */
+export interface ServiceRegion {
+  country: string;
+  state: string | null;
+  district: string | null;
+  zipCodes: string | null;
 }
 
 /**
@@ -356,6 +421,10 @@ export interface SupplierAssociate {
   contacts: AssociateContact[] | null;
   /** null on a branch = inherited from the HQ. */
   bankAccounts: BankAccount[] | null;
+  /** Services per marketplace. Null = none recorded. */
+  services: AssociateService[] | null;
+  /** Servicing regions. Null = none recorded. */
+  regions: ServiceRegion[] | null;
 }
 
 /* Supplier relations (principal × supplier) -------------------------------- */
@@ -374,10 +443,27 @@ export interface PortalSupplierRelation {
   supplierId: string;
   stage: RelationStage;
   status: RelationStatus;
+  /** ISO date (yyyy-mm-dd) an inactive period ends; after it the relation counts as active. */
+  statusUntil: string | null;
   /** Open items from this principal (portal Principals page). */
   pendingCount: number;
   /** Changes this principal asked for (portal Principals page). */
   changesRequestedCount: number;
+  /** SHARED with the supplier: the category of a block or inactive period, e.g. "Quality issues". */
+  statusReasonCategory: string | null;
+  /** SHARED: the system set this block (missing document); it lifts itself. */
+  statusAutomatic: boolean;
+  /** SHARED: group companies that blocked this supplier, name and reason category only. */
+  blockedCompanies: { name: string; reasonCategory: string }[];
+}
+
+/**
+ * The reason given for a status change: a category the supplier sees, and a
+ * comment that stays with the principal.
+ */
+export interface StatusReason {
+  category: string;
+  comment: string;
 }
 
 /** One ERP company of the principal's group. Principal-internal. */
@@ -388,7 +474,10 @@ export interface GroupCompany {
   creditorNo: string | null;
   debtorNo: string | null;
   status: string;
+  /** INTERNAL reason text. */
   statusReason: string | null;
+  /** SHARED category of a block for this company. */
+  statusReasonCategory: string | null;
   since: string | null;
 }
 
@@ -397,8 +486,14 @@ export interface GroupCompany {
  * principal; never loaded in the supplier portal (LYNK-114 adds the query).
  */
 export interface SupplierRelation extends PortalSupplierRelation {
+  /** Principal-side reason line: category and internal comment together. */
   statusReason: string | null;
-  statusUntil: string | null;
+  /** INTERNAL comment that went with the status change. Never shown to the supplier. */
+  statusComment: string | null;
+  /** Who last changed the status — a person's name, or "System" for an automatic change. */
+  statusChangedBy: string | null;
+  /** ISO timestamp of the last status change. */
+  statusChangedAt: string | null;
   role: RelationRole | null;
   businessPartnerNo: string | null;
   ownerUserId: string | null;
@@ -406,11 +501,68 @@ export interface SupplierRelation extends PortalSupplierRelation {
   premium: boolean;
   internalNote: string | null;
   groupCompanies: GroupCompany[];
+  /** Classification. */
+  idNo2: string | null;
+  teamCode: string | null;
+  /** Accounting: ERP sync, null when never set up. */
+  erpSyncStatus: ErpSyncStatus | null;
+  /** ISO timestamp of the last successful sync. */
+  erpSyncedAt: string | null;
+  sepaMandates: SepaMandate[];
+  /** Fields the principal defines and maintains. Supplier-maintained fields are shared data, not here. */
+  additionalFields: AdditionalField[];
+}
+
+export type ErpSyncStatus = "synced" | "error" | "not-connected";
+
+export interface SepaMandate {
+  company: string;
+  reference: string;
+  /** ISO date. */
+  since: string | null;
+  status: string;
+}
+
+export interface AdditionalField {
+  label: string;
+  value: string;
+  /** Who maintains it on the principal side, e.g. "Principal (compliance team)". */
+  maintainedBy: string | null;
+}
+
+/* Supplier notes ------------------------------------------------------------ */
+
+/**
+ * An internal note on one relation (`supplier_notes`). Principal-internal: the
+ * supplier portal never selects it.
+ */
+/** A file on an internal note, e.g. an audit report. */
+export interface NoteAttachment {
+  name: string;
+  fileUrl: string;
+}
+
+export interface SupplierNote {
+  id: string;
+  relationId: string;
+  /** Set when the author is one of our users; null for other principals' people. */
+  authorUserId: string | null;
+  /** As written at insert time. */
+  authorName: string;
+  body: string;
+  pinned: boolean;
+  attachments: NoteAttachment[];
+  /** ISO timestamps. */
+  createdAt: string;
+  updatedAt: string;
 }
 
 /* Supplier activity --------------------------------------------------------- */
 
-export type ActivityTone = "warning" | "success" | "danger" | "neutral";
+/** Status token set; the timeline dot colour is read from it, never from the text. */
+export type ActivityTone = "critical" | "warning" | "success" | "medium" | "low";
+/** What an activity entry is about — the Activity tab filters on it. */
+export type ActivityKind = "status" | "document" | "data" | "system";
 
 /** One `activity_log` row that belongs to a supplier's history. */
 export interface ActivityEntry {
@@ -422,6 +574,9 @@ export interface ActivityEntry {
   action: string;
   detail: string | null;
   tone: ActivityTone;
+  /** Whose relation history this belongs to; null for entries from before LYNK-114. */
+  principalId: string | null;
+  kind: ActivityKind | null;
 }
 
 /* Chat ------------------------------------------------------------------- */

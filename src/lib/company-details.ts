@@ -126,6 +126,8 @@ export function blankHqAssociate(supplierId: string): SupplierAssociate {
     onboardingStatus: null,
     contacts: [],
     bankAccounts: [],
+    services: [],
+    regions: [],
   };
 }
 
@@ -169,6 +171,8 @@ export function applyCompanyDetails(hq: SupplierAssociate, company: CompanyDetai
       validFrom: null,
       validUntil: null,
       approvalStatus: "Approved",
+      approvals: null,
+      approvalsRequired: null,
     });
   }
 

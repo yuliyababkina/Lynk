@@ -37,7 +37,9 @@ export const DOC_STATUS_META: Record<DocDisplayStatus, DocStatusMeta> = {
   "warning-60": { label: "Expiring", variant: "orange-outline", Icon: AlertTriangle, iconClass: "text-chart-orange" },
   "warning-30": { label: "Expiring", variant: "warning-outline", Icon: AlertTriangle, iconClass: "text-warning" },
   "pending-review": { label: "Pending review", variant: "warning-outline", Icon: Clock, iconClass: "text-warning" },
-  "rejected-resubmit": { label: "Declined", variant: "critical-outline", Icon: XCircle, iconClass: "text-destructive" },
+  "rejected-resubmit": { label: "Update requested", variant: "warning-outline", Icon: Clock, iconClass: "text-warning" },
+  rejected: { label: "Rejected", variant: "critical-outline", Icon: XCircle, iconClass: "text-destructive" },
+  "upload-requested": { label: "Upload requested", variant: "warning-outline", Icon: Clock, iconClass: "text-warning" },
   blocked: { label: "Blocked", variant: "critical-outline", Icon: Ban, iconClass: "text-destructive" },
   missing: { label: "Missing", variant: "neutral", Icon: FileX, iconClass: "text-muted-foreground" },
 };

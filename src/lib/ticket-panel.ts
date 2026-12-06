@@ -112,6 +112,8 @@ export const COMPLIANCE_STATUS_META: Record<DocStatus, { label: string; variant:
   "pending-review": { label: "Pending Review", variant: "info" },
   "rejected-resubmit": { label: "Rejected — Resubmit", variant: "danger" },
   blocked: { label: "Blocked", variant: "neutral" },
+  rejected: { label: "Rejected", variant: "danger" },
+  "upload-requested": { label: "Upload requested", variant: "info" },
 };
 
 export const CONTRACT_STATUS_VARIANT: Record<ContractStatus, DocBadgeVariant> = {

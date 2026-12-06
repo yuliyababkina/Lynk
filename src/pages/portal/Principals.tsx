@@ -1,36 +1,28 @@
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Upload } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useLynkData } from "@/lib/lynk-data-context";
 import { relationshipId } from "@/lib/db";
 import { useI18n } from "@/lib/i18n-context";
-import { toPortalPrincipals } from "@/lib/portal-relations";
+import { cn } from "@/lib/utils";
+import { usePortalStatuses } from "@/shared/hooks/use-portal-statuses";
 import { Heading, Text } from "@/shared/ui/typography";
 
 export interface PortalPrincipalsProps {
   supplierId: string;
   /** Opens the conversation with one principal. */
   onOpenChat?: (relationship: string, principalName: string) => void;
+  /** Goes to Documents, for an automatic block that a valid upload lifts. */
+  onUploadDocument?: () => void;
 }
 
-export function PortalPrincipals({ supplierId, onOpenChat }: PortalPrincipalsProps) {
+export function PortalPrincipals({ supplierId, onOpenChat, onUploadDocument }: PortalPrincipalsProps) {
   const { t } = useI18n();
-  const { unreadFor, lastMessageFor, portalRelationsFor } = useLynkData();
-  /* From supplier_relations, supplier-visible columns only — this page never
-     sees the principal's internal notes, owner or status reasons. */
-  const relationships = toPortalPrincipals(portalRelationsFor(supplierId));
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "supplier":
-        return "success";
-      case "prospect":
-        return "warning";
-      default:
-        return "neutral";
-    }
-  };
+  const { unreadFor, lastMessageFor } = useLynkData();
+  /* From the portal-safe projection only — this page never sees the
+     principal's internal comment, who blocked, numbers, owner or notes. */
+  const { statuses, text } = usePortalStatuses(supplierId);
 
   return (
     <div className="p-6 space-y-6">
@@ -40,7 +32,7 @@ export function PortalPrincipals({ supplierId, onOpenChat }: PortalPrincipalsPro
       </div>
 
       <div className="space-y-3">
-        {relationships.map((relationship) => {
+        {statuses.map(({ principal: relationship, status }) => {
           /* The conversation key is derived from the two parties, so this page
              can only ever address its own relationships — and each principal's
              thread stays separate even though one account sees them all. */
@@ -54,14 +46,30 @@ export function PortalPrincipals({ supplierId, onOpenChat }: PortalPrincipalsPro
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-2">
                     <h3 className="font-semibold">{relationship.principalName}</h3>
-                    <Badge variant={getStatusColor(relationship.stage) as never}>
-                      {t(relationship.stage.charAt(0).toUpperCase() + relationship.stage.slice(1))}
-                    </Badge>
+                    <Badge variant={status.badgeVariant}>{text(status.badge)}</Badge>
                     {unread > 0 && (
                       <Badge variant="critical">{t("{count} unread", { count: unread })}</Badge>
                     )}
                   </div>
-                  <div className="grid grid-cols-3 gap-4 text-sm mb-3">
+                  {status.lines.map((line, i) => (
+                    <Text
+                      key={i}
+                      variant="small"
+                      className={cn(
+                        "mb-1",
+                        status.tone === "critical" && "text-critical-ink",
+                        status.tone === "warning" && "text-warning-ink"
+                      )}
+                    >
+                      {text(line)}
+                    </Text>
+                  ))}
+                  {status.action === "upload" && onUploadDocument && (
+                    <Button size="sm" className="mt-1 mb-3" onClick={onUploadDocument}>
+                      <Upload /> {t("Upload document")}
+                    </Button>
+                  )}
+                  <div className="grid grid-cols-3 gap-4 text-sm mb-3 mt-2">
                     <div>
                       <p className="text-muted-foreground">{t("Pending")}</p>
                       <Text variant="stat">{relationship.pendingCount}</Text>

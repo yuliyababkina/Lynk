@@ -1,4 +1,4 @@
-import { useState, useMemo, lazy, Suspense } from "react";
+import { useEffect, useState, useMemo, lazy, Suspense } from "react";
 import { Sidebar } from "@/components/yarowa/sidebar";
 import { NAV as LYNK_NAV } from "@/lib/lynk-nav";
 import { Plus, ShieldCheck } from "lucide-react";
@@ -10,8 +10,11 @@ import { useChatDock, type ChatConversation } from "@/shared/hooks/use-chat-dock
 import { TopHeader } from "@/components/yarowa/top-header";
 import { TicketDrawer } from "@/components/yarowa/ticket-drawer";
 import { contractTicket, findLinkedObject, type LinkedKind } from "@/lib/ticket-target";
+import type { PanelActionId } from "@/lib/ticket-panel";
 import { ComplianceDrawer } from "@/components/yarowa/compliance-drawer";
-import { DocumentLightbox } from "@/components/yarowa/document-lightbox";
+import { RenewalReview } from "@/shell/renewal-review";
+import { DEFAULT_PORTAL_ACCOUNT, PORTAL_ACCOUNTS, type PortalAccount } from "@/lib/portal-accounts";
+import { clearPendingEntry, readPendingEntry } from "@/lib/principal";
 import { Toaster } from "@/components/yarowa/toast";
 import { toast } from "@/lib/toast";
 import { actionResult } from "@/lib/ticket-actions";
@@ -96,7 +99,14 @@ export interface AppProps {
 
 export default function App({ embedded = false }: AppProps = {}) {
   // Role/persona switcher
-  const [role, setRole] = useState<LandingRole | null>(embedded ? "pm" : null);
+  /* A tenant switch on the landing page reloads the app; this picks up where it was going. */
+  const [pending] = useState(() => (embedded ? null : readPendingEntry()));
+  useEffect(() => clearPendingEntry(), []);
+  const [role, setRole] = useState<LandingRole | null>(embedded ? "pm" : ((pending?.role as LandingRole | undefined) ?? null));
+  /** The supplier portal account picked on the landing page ("Sign in as"). */
+  const [portalAccount, setPortalAccount] = useState<PortalAccount>(
+    () => PORTAL_ACCOUNTS.find((a) => a.supplierId === pending?.accountId) ?? DEFAULT_PORTAL_ACCOUNT
+  );
 
   // Real magic-link invitations land here as ?invite=<token>. Once the
   // onboarding cases are loaded we resolve the token to a specific prospect
@@ -123,6 +133,7 @@ export default function App({ embedded = false }: AppProps = {}) {
     addOnboardingCase,
     unreadRelationships,
     messagesFor,
+    currentUser,
   } = useLynkData();
   const { t } = useI18n();
   /** The PM shell's single open conversation — see ChatDock. */
@@ -161,6 +172,8 @@ export default function App({ embedded = false }: AppProps = {}) {
 
   const [view, setView] = useState<View>("dashboard");
   const [activeTicket, setActiveTicket] = useState<Ticket | null>(null);
+  /** Set when a list row's action button opened the panel: that action gets focus. */
+  const [activeTicketAction, setActiveTicketAction] = useState<PanelActionId | undefined>(undefined);
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
   const [pendingSelected, setPendingSelected] = useState<string | null>(null);
   /* "Open full review" from a ticket: the onboarding case opens in its review. */
@@ -213,7 +226,8 @@ export default function App({ embedded = false }: AppProps = {}) {
   };
 
   // Handle role selection from landing page
-  function handleSelectRole(selectedRole: LandingRole) {
+  function handleSelectRole(selectedRole: LandingRole, account?: PortalAccount) {
+    if (account) setPortalAccount(account);
     setRole(selectedRole);
   }
 
@@ -380,9 +394,10 @@ export default function App({ embedded = false }: AppProps = {}) {
     );
   }
 
-  function selectTicket(t: Ticket) {
+  function selectTicket(t: Ticket, opts?: { focusAction?: PanelActionId }) {
     setActiveDoc(null);
     setActiveTicket(t);
+    setActiveTicketAction(opts?.focusAction);
     // One rail at a time, in both directions — see openSupplierChat.
     chat.close();
   }
@@ -413,8 +428,8 @@ export default function App({ embedded = false }: AppProps = {}) {
     return (
       <Suspense fallback={<ViewFallback />}>
         <SupplierPortal
-          supplierName="Martin Weber"
-          supplierId="supplier_martin_weber"
+          supplierName={portalAccount.person}
+          supplierId={portalAccount.supplierId}
           onSwitchAccount={handleSwitchAccount}
         />
       </Suspense>
@@ -483,7 +498,7 @@ export default function App({ embedded = false }: AppProps = {}) {
           currentLabel={VIEW_LABEL[view]}
           onSwitchAccount={embedded ? undefined : handleSwitchAccount}
           showLanguage={!embedded}
-          accountInitials="SM"
+          accountInitials={currentUser.avatarInitials}
           trailing={
             <NotificationBell
               entries={bellEntries}
@@ -520,6 +535,9 @@ export default function App({ embedded = false }: AppProps = {}) {
                 supplierId={selectedSupplierId}
                 onBack={() => setView("suppliers")}
                 onSelectTicket={selectTicket}
+                activeTicketId={activeTicket?.id}
+                onResolveTicket={resolveTicket}
+                onSelectContract={(c: Contract) => navigate("contracts", c.id)}
                 onOpenChat={openSupplierChat}
               />
             )}
@@ -562,8 +580,9 @@ export default function App({ embedded = false }: AppProps = {}) {
             <ComplianceDrawer doc={activeDoc} onClose={() => setActiveDoc(null)} onReview={setReviewDoc} />
           ) : activeTicket ? (
             <TicketDrawer
-              key={activeTicket.id}
+              key={`${activeTicket.id}:${activeTicketAction ?? ""}`}
               ticket={activeTicket}
+              focusActionId={activeTicketAction}
               onClose={() => setActiveTicket(null)}
               onNavigate={navigate}
               onOpenSupplier={openSupplierByName}
@@ -578,7 +597,7 @@ export default function App({ embedded = false }: AppProps = {}) {
       </div>
 
       {reviewDoc && (
-        <DocumentLightbox
+        <RenewalReview
           doc={reviewDoc}
           onClose={() => setReviewDoc(null)}
           onDecision={(decision) => decideRenewal(reviewDoc, decision)}

@@ -7,6 +7,7 @@
  */
 
 import type { ReactNode } from "react";
+import { useEscapeToClose } from "@/shared/hooks/use-escape-to-close";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -25,6 +26,8 @@ export function DetailDrawer({
   children: ReactNode;
   onClose: () => void;
 }) {
+  useEscapeToClose(onClose);
+
   return (
     <div className="w-[380px] shrink-0 border-l border-border bg-card h-full overflow-y-auto animate-in slide-in-from-right-6 fade-in duration-200">
       <div className="p-4 flex items-start justify-between border-b border-border">

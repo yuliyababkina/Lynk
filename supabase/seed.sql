@@ -9,7 +9,7 @@
 --
 -- Re-running this file is safe — it truncates first.
 
-truncate table activity_log, supplier_relations, supplier_associates, catalogue_suppliers, catalogues, onboarding_cases,
+truncate table activity_log, supplier_notes, supplier_relations, supplier_associates, catalogue_suppliers, catalogues, onboarding_cases,
   data_governance_requests, contracts, supplier_docs, tickets, suppliers, users
   restart identity cascade;
 
@@ -590,14 +590,569 @@ from (values
   ((date_trunc('day', now() at time zone 'Europe/Berlin') + interval '9 hours 14 minutes') at time zone 'Europe/Berlin',
     'Laura Heinz', 'IBAN change request submitted by supplier', 'New payout account Commerzbank from 2026-12-01', 'warning'),
   ((date_trunc('day', now() at time zone 'Europe/Berlin') - interval '1 day' + interval '15 hours 30 minutes') at time zone 'Europe/Berlin',
-    'Sabine Müller', 'Manual compliance reminder sent', 'Trade Licence', 'neutral'),
-  (timestamptz '2026-06-01 08:00 Europe/Berlin', 'System', '30-day auto-notification sent for ISO 9001', null, 'danger'),
-  (timestamptz '2026-05-15 08:00 Europe/Berlin', 'System', 'Public Liability Insurance expired — supplier blocked', 'Automatic block (missing document)', 'danger'),
+    'Sabine Müller', 'Manual compliance reminder sent', 'Trade Licence', 'warning'),
+  (timestamptz '2026-06-01 08:00 Europe/Berlin', 'System', '30-day auto-notification sent for ISO 9001', null, 'warning'),
+  (timestamptz '2026-05-15 08:00 Europe/Berlin', 'System', 'Public Liability Insurance expired — supplier blocked', 'Automatic block (missing document)', 'critical'),
   (timestamptz '2026-03-10 11:20 Europe/Berlin', 'Laura Heinz', 'Compliance resolved — insurance uploaded', 'Automatic unblock', 'success'),
   (timestamptz '2026-02-18 08:00 Europe/Berlin', 'System', 'Compliance flag raised on Framework Contract', null, 'warning'),
-  (timestamptz '2026-01-03 08:00 Europe/Berlin', 'System', 'Contract renewal reminder triggered', 'FWK-2024-0047', 'neutral'),
-  (timestamptz '2025-12-15 10:00 Europe/Berlin', 'Sabine Müller', 'Profile last updated — annual review', null, 'neutral')
+  (timestamptz '2026-01-03 08:00 Europe/Berlin', 'System', 'Contract renewal reminder triggered', 'FWK-2024-0047', 'warning'),
+  (timestamptz '2025-12-15 10:00 Europe/Berlin', 'Sabine Müller', 'Profile last updated — annual review', null, 'medium')
 ) as v(occurred_at, actor, action, detail, tone)
 where not exists (
   select 1 from activity_log l where l.supplier_id = 'bauparts' and l.action = v.action
 );
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- SUPPLIER PROFILE STATES (LYNK-114)
+-- Same statements as supabase/migrations/2026-12-01_supplier_profile.sql. Keep in step.
+-- ─────────────────────────────────────────────────────────────────────────
+
+-- ── Activity: every supplier history so far is Urban Habitat's ──────────────
+update activity_log
+   set principal_id = 'principal_urban_habitat'
+ where supplier_id is not null and principal_id is null;
+
+update activity_log set kind = case action
+    when 'IBAN change request submitted by supplier'              then 'data'
+    when 'Manual compliance reminder sent'                        then 'document'
+    when '30-day auto-notification sent for ISO 9001'             then 'document'
+    when 'Public Liability Insurance expired — supplier blocked'  then 'status'
+    when 'Compliance resolved — insurance uploaded'               then 'status'
+    when 'Compliance flag raised on Framework Contract'           then 'document'
+    when 'Contract renewal reminder triggered'                    then 'document'
+    when 'Profile last updated — annual review'                   then 'data'
+  end
+ where supplier_id = 'bauparts' and kind is null;
+
+-- ── Services and regions: backfill every head office from the old arrays ────
+update supplier_associates a
+   set services = coalesce((
+         select jsonb_agg(jsonb_build_object(
+           'marketplace', 'principal_urban_habitat', 'category', s.trade, 'service', c,
+           'pricing_type', 'As per contract', 'price', null, 'unit', null, 'available', true))
+         from unnest(s.capabilities) c), '[]'::jsonb),
+       regions = coalesce((
+         select jsonb_agg(jsonb_build_object('country', 'DE', 'state', r, 'district', null, 'zip_codes', null))
+         from unnest(s.regions_served) r), '[]'::jsonb)
+  from suppliers s
+ where a.supplier_id = s.id and a.is_hq and a.services is null;
+
+-- ── BauParts (LYNK-114 workbook: Services, Regions, BankAccounts) ───────────
+update supplier_associates set
+  services = '[
+    {"marketplace":"principal_urban_habitat","category":"Construction","service":"Concrete formwork","pricing_type":"As per contract (SPA Bau Bayern 2026)","price":null,"unit":null,"available":true},
+    {"marketplace":"principal_urban_habitat","category":"Construction","service":"Steel erection","pricing_type":"As per contract (SPA Bau Bayern 2026)","price":null,"unit":null,"available":true},
+    {"marketplace":"principal_urban_habitat","category":"Site Safety","service":"Scaffold supply","pricing_type":"Hourly rate","price":68,"unit":"per hour","available":true},
+    {"marketplace":"principal_urban_habitat","category":"Site Safety","service":"Safety barriers","pricing_type":"As per contract","price":null,"unit":null,"available":true},
+    {"marketplace":"principal_nordwohn","category":"Site Safety","service":"Scaffold supply","pricing_type":"Hourly rate","price":72,"unit":"per hour","available":true}]',
+  regions = '[
+    {"country":"DE","state":"Bavaria","district":"Upper Bavaria","zip_codes":"80*, 81*, 82*, 85*"},
+    {"country":"DE","state":"Bavaria","district":"Lower Bavaria","zip_codes":"84*"}]',
+  bank_accounts = '[
+    {"purpose":"Payout","holder":"BauParts GmbH","iban":"DE44 7002 0270 0012 3130 00","bic":"HYVEDEMMXXX","bank_name":"UniCredit Bank","valid_from":"2021-03-01","valid_until":"2026-11-30","approval_status":"Approved","approvals":2,"approvals_required":2},
+    {"purpose":"Payout","holder":"BauParts GmbH","iban":"DE21 7004 0041 0222 4410 00","bic":"COBADEFFXXX","bank_name":"Commerzbank","valid_from":"2026-12-01","valid_until":null,"approval_status":"Pending","approvals":1,"approvals_required":2},
+    {"purpose":"Direct debit","holder":"BauParts GmbH","iban":"DE44 7002 0270 0012 3130 00","bic":"HYVEDEMMXXX","bank_name":"UniCredit Bank","valid_from":"2022-04-01","valid_until":null,"approval_status":"Approved","approvals":2,"approvals_required":2}]'
+ where id = 'bauparts-hq';
+
+update supplier_associates set
+  services = '[{"marketplace":"principal_urban_habitat","category":"Site Safety","service":"Scaffold supply","pricing_type":"Hourly rate","price":68,"unit":"per hour","available":true}]',
+  regions  = '[{"country":"DE","state":"Bavaria","district":"Swabia","zip_codes":"86*, 87*, 89*"}]'
+ where id = 'bauparts-augsburg';
+
+update supplier_associates set
+  services = '[{"marketplace":"principal_urban_habitat","category":"Construction","service":"Concrete formwork","pricing_type":"As per contract","price":null,"unit":null,"available":false}]',
+  regions  = '[{"country":"DE","state":"Baden-Württemberg","district":"Stuttgart","zip_codes":"70*, 71*, 73*"}]'
+ where id = 'bauparts-stuttgart';
+
+-- Urban Habitat's own group company names ("Urbania" in the workbook).
+update supplier_relations set group_companies = '[
+    {"name":"Urban Habitat Residential GmbH","erp_system":"SAP S/4HANA Residential","role":"Creditor","creditor_no":"300045","debtor_no":null,"status":"Active","status_reason":null,"since":"2021-03-01"},
+    {"name":"Urban Habitat Commercial GmbH","erp_system":"SAP S/4HANA Commercial","role":"Creditor & debtor","creditor_no":"310077","debtor_no":"100812","status":"Active","status_reason":null,"since":"2022-04-01"},
+    {"name":"Urban Habitat Hotels GmbH","erp_system":"SAP S/4HANA Commercial","role":"Creditor","creditor_no":"310078","debtor_no":null,"status":"Blocked","status_reason":"Quality issues (ticket QM-2291)","since":"2026-09-14"}]'
+ where id = 'rel:principal_urban_habitat:bauparts';
+
+update supplier_relations set status_changed_by = 'Jonas Keller', status_changed_at = timestamptz '2026-11-02 09:00 Europe/Berlin'
+ where id = 'rel:principal_nordwohn:bauparts';
+
+-- ── Heckmann & Söhne: all fine, single branch ───────────────────────────────
+update supplier_associates set
+  legal_form = 'GmbH', register_no = 'HRB 48211', register_court = 'Düsseldorf Local Court',
+  phone = '+49 211 1234 000', email = 'info@heckmann-soehne.de', website = 'heckmann-soehne.de',
+  onboarding_status = 'Completed',
+  contacts = '[{"name":"Tobias Heckmann","function":"Owner","area":"Management","phone":"+49 211 1234 006","extension":null,"mobile":null,"email":"tobias@heckmann-soehne.de","primary":true},
+               {"name":"Miriam Kost","function":"Dispatcher","area":"Orders & dispatch","phone":"+49 211 1234 010","extension":"10","mobile":null,"email":"dispo@heckmann-soehne.de","primary":false}]',
+  bank_accounts = '[{"purpose":"Payout","holder":"Heckmann & Söhne GmbH","iban":"DE12 3005 0110 1008 4471 22","bic":"DUSSDEDDXXX","bank_name":"Stadtsparkasse Düsseldorf","valid_from":"2020-01-01","valid_until":null,"approval_status":"Approved","approvals":2,"approvals_required":2}]'
+ where id = 'heckmann-hq';
+
+update supplier_relations set
+  status = 'Approved', role = 'Creditor', business_partner_no = '4711-0102',
+  owner_user_id = (select id from users where id = 'u-jonas-becker'), segmentation = 'A', premium = false,
+  group_companies = '[
+    {"name":"Urban Habitat Residential GmbH","erp_system":"SAP S/4HANA Residential","role":"Creditor","creditor_no":"300102","debtor_no":null,"status":"Active","status_reason":null,"since":"2020-02-01"},
+    {"name":"Urban Habitat Commercial GmbH","erp_system":"SAP S/4HANA Commercial","role":"Creditor","creditor_no":"310102","debtor_no":null,"status":"Active","status_reason":null,"since":"2020-02-01"},
+    {"name":"Urban Habitat Hotels GmbH","erp_system":"SAP S/4HANA Commercial","role":"Creditor","creditor_no":"310103","debtor_no":null,"status":"Active","status_reason":null,"since":"2023-06-01"}]'
+ where id = 'rel:principal_urban_habitat:heckmann';
+
+-- Completes Heckmann's required documents, so "all fine" really is all fine.
+insert into supplier_docs (id, supplier_id, supplier_name, trade, document_name, document_category,
+                           expiry_date, days_until_expiry, status, history)
+values ('doc-heckmann-bank-confirmation', 'heckmann', 'Heckmann & Söhne GmbH', 'Logistics',
+        'Bank Confirmation Letter', 'Finance', null, 0, 'valid', '[]')
+on conflict (id) do nothing;
+
+-- ── TechParts: no owner ─────────────────────────────────────────────────────
+update supplier_associates set
+  legal_form = 'AG', street = 'Mainzer Landstraße 120', postcode = '60327', city = 'Frankfurt am Main', country = 'Germany',
+  phone = '+49 69 1234 000', email = 'info@techparts.eu', vat_id = 'DE811223344',
+  bank_accounts = '[{"purpose":"Payout","holder":"TechParts Europa AG","iban":"DE55 5004 0000 0588 1123 00","bic":"COBADEFFXXX","bank_name":"Commerzbank","valid_from":"2022-01-01","valid_until":null,"approval_status":"Approved","approvals":2,"approvals_required":2}]'
+ where id = 'techparts-hq';
+
+update supplier_relations set
+  status = 'Approved', role = 'Creditor', business_partner_no = '4711-0077', owner_user_id = null,
+  group_companies = '[
+    {"name":"Urban Habitat Commercial GmbH","erp_system":"SAP S/4HANA Commercial","role":"Creditor","creditor_no":"310077","debtor_no":null,"status":"Active","status_reason":null,"since":"2023-01-01"},
+    {"name":"Urban Habitat Hotels GmbH","erp_system":"SAP S/4HANA Commercial","role":"Creditor","creditor_no":"310079","debtor_no":null,"status":"Active","status_reason":null,"since":"2023-01-01"}]'
+ where id = 'rel:principal_urban_habitat:techparts';
+
+-- ── Riedel: blocked automatically ───────────────────────────────────────────
+update supplier_relations set
+  status = 'Blocked', status_reason = 'Public Liability Insurance expired',
+  status_changed_by = 'System', status_changed_at = timestamptz '2026-05-11 06:00 Europe/Berlin',
+  role = 'Creditor', business_partner_no = '4711-0031',
+  owner_user_id = (select id from users where id = 'u-katharina-wiedemann'),
+  group_companies = '[
+    {"name":"Urban Habitat Residential GmbH","erp_system":"SAP S/4HANA Residential","role":"Creditor","creditor_no":"300031","debtor_no":null,"status":"Active","status_reason":null,"since":"2019-05-01"},
+    {"name":"Urban Habitat Commercial GmbH","erp_system":"SAP S/4HANA Commercial","role":"Creditor","creditor_no":"310031","debtor_no":null,"status":"Active","status_reason":null,"since":"2019-05-01"}]'
+ where id = 'rel:principal_urban_habitat:riedel';
+
+-- ── Steinbach: blocked manually ─────────────────────────────────────────────
+update supplier_relations set
+  status = 'Blocked', status_reason = 'Repeated safety violations on site (ticket QM-2310)',
+  status_changed_by = 'Sabine Müller', status_changed_at = timestamptz '2026-10-14 09:30 Europe/Berlin',
+  role = 'Creditor', business_partner_no = '4711-0058',
+  owner_user_id = (select id from users where id = 'u-sabine-mueller'),
+  group_companies = '[
+    {"name":"Urban Habitat Residential GmbH","erp_system":"SAP S/4HANA Residential","role":"Creditor","creditor_no":"300058","debtor_no":null,"status":"Active","status_reason":null,"since":"2021-08-01"},
+    {"name":"Urban Habitat Commercial GmbH","erp_system":"SAP S/4HANA Commercial","role":"Creditor","creditor_no":"310058","debtor_no":null,"status":"Active","status_reason":null,"since":"2021-08-01"},
+    {"name":"Urban Habitat Hotels GmbH","erp_system":"SAP S/4HANA Commercial","role":"Creditor","creditor_no":"310059","debtor_no":null,"status":"Active","status_reason":null,"since":"2022-03-01"}]'
+ where id = 'rel:principal_urban_habitat:steinbach';
+
+-- Thiel is Blocked too (compliance); give it the automatic reason it has.
+update supplier_relations set
+  status_reason = coalesce(status_reason, 'Public Liability Insurance expired'),
+  status_changed_by = coalesce(status_changed_by, 'System'),
+  status_changed_at = coalesce(status_changed_at, timestamptz '2026-11-20 06:00 Europe/Berlin')
+ where id = 'rel:principal_urban_habitat:thiel' and status = 'Blocked';
+
+-- ── Hoffmann: inactive until a date ─────────────────────────────────────────
+update supplier_relations set
+  status = 'Inactive', status_reason = 'Winter break', status_until = '2027-03-01',
+  status_changed_by = 'Leonie Hartmann', status_changed_at = timestamptz '2026-11-28 10:00 Europe/Berlin',
+  role = 'Creditor', business_partner_no = '4711-0090',
+  owner_user_id = (select id from users where id = 'u-leonie-hartmann'),
+  group_companies = '[{"name":"Urban Habitat Residential GmbH","erp_system":"SAP S/4HANA Residential","role":"Creditor","creditor_no":"300090","debtor_no":null,"status":"Active","status_reason":null,"since":"2022-04-01"}]'
+ where id = 'rel:principal_urban_habitat:hoffmann';
+
+-- ── Keller: only required data ──────────────────────────────────────────────
+-- Exactly the fields LYNK-114 marks Required, nothing optional.
+update supplier_associates set
+  branch_name = 'Berlin', legal_name = 'Keller Renovierungen GmbH', legal_form = 'GmbH',
+  street = 'Oranienstraße 12', postcode = '10999', city = 'Berlin', country = 'Germany',
+  phone = '+49 30 1234 000', email = 'info@keller-renovierung.de', vat_id = 'DE299118877',
+  contacts = '[{"name":"Julia Keller","function":"Owner","area":"Management","phone":"+49 30 1234 025","extension":null,"mobile":null,"email":"julia@keller-renovierung.de","primary":true}]',
+  bank_accounts = '[{"purpose":"Payout","holder":"Keller Renovierungen GmbH","iban":"DE70 1007 0000 0123 4567 89","bic":null,"bank_name":null,"valid_from":"2024-01-01","valid_until":null,"approval_status":"Approved","approvals":2,"approvals_required":2}]',
+  services = '[{"marketplace":"principal_urban_habitat","category":"Renovation","service":"Renovation","pricing_type":null,"price":null,"unit":null,"available":true}]',
+  regions = '[{"country":"DE","state":"Berlin","district":null,"zip_codes":null}]'
+ where id = 'keller-hq';
+
+update supplier_relations set
+  status = 'Approved', role = 'Creditor', business_partner_no = '4711-0140',
+  owner_user_id = (select id from users where id = 'u-tobias-huber'),
+  group_companies = '[{"name":"Urban Habitat Residential GmbH","erp_system":"SAP S/4HANA Residential","role":"Creditor","creditor_no":"300140","debtor_no":null,"status":"Active","status_reason":null,"since":"2024-01-01"}]'
+ where id = 'rel:principal_urban_habitat:keller';
+
+-- ── Status history for the seeded states ────────────────────────────────────
+insert into activity_log (occurred_at, actor, entity_name, supplier_id, principal_id, action, detail, tone, kind)
+select v.occurred_at, v.actor, s.name, v.supplier_id, v.principal_id, v.action, v.detail, v.tone, 'status'
+from (values
+  (timestamptz '2026-09-14 11:00 Europe/Berlin', 'Lukas Hoffmann', 'bauparts', 'principal_urban_habitat',
+    'Supplier blocked for Urban Habitat Hotels GmbH', 'Quality issues (ticket QM-2291)', 'critical'),
+  (timestamptz '2026-11-02 09:00 Europe/Berlin', 'Jonas Keller', 'bauparts', 'principal_nordwohn',
+    'Set inactive until 2027-01-06', 'Company holidays', 'warning'),
+  (timestamptz '2026-05-11 06:00 Europe/Berlin', 'System', 'riedel', 'principal_urban_habitat',
+    'Public Liability Insurance expired — supplier blocked', 'Automatic block (missing document)', 'critical'),
+  (timestamptz '2026-10-14 09:30 Europe/Berlin', 'Sabine Müller', 'steinbach', 'principal_urban_habitat',
+    'Supplier blocked', 'Repeated safety violations on site (ticket QM-2310)', 'critical'),
+  (timestamptz '2026-11-20 06:00 Europe/Berlin', 'System', 'thiel', 'principal_urban_habitat',
+    'Public Liability Insurance expired — supplier blocked', 'Automatic block (missing document)', 'critical'),
+  (timestamptz '2026-11-28 10:00 Europe/Berlin', 'Leonie Hartmann', 'hoffmann', 'principal_urban_habitat',
+    'Set inactive until 2027-03-01', 'Winter break', 'warning')
+) as v(occurred_at, actor, supplier_id, principal_id, action, detail, tone)
+join suppliers s on s.id = v.supplier_id
+where not exists (
+  select 1 from activity_log l
+   where l.supplier_id = v.supplier_id and l.principal_id = v.principal_id and l.action = v.action
+);
+
+-- ── LYNK-114: internal notes (same as 2026-12-03_supplier_notes.sql) ──────────
+-- == Notes ===================================================================
+-- Seeded notes have fixed ids, so a re-run skips them.
+insert into supplier_notes (id, relation_id, author_user_id, author_name, body, pinned, created_at, updated_at)
+select v.id, v.relation_id, (select u.id from users u where u.id = v.author_user_id),
+       v.author_name, v.body, v.pinned, v.created_at, v.created_at
+from (values
+  ('note-bauparts-uh-1', 'rel:principal_urban_habitat:bauparts', 'u-sabine-mueller', U&'Sabine M\00FCller',
+    'Preferred partner for scaffolding in the Munich area. Framework renewal in negotiation.', true,
+    timestamptz '2026-10-15 10:00 Europe/Berlin'),
+  ('note-bauparts-uh-2', 'rel:principal_urban_habitat:bauparts', null, 'Lukas Hoffmann',
+    'Duplicate business partner 4711-0091 was merged with this record.', false,
+    timestamptz '2026-09-12 14:30 Europe/Berlin'),
+  ('note-bauparts-nw-1', 'rel:principal_nordwohn:bauparts', null, 'Jonas Keller',
+    'Only scaffolding orders.', true,
+    timestamptz '2026-11-02 09:15 Europe/Berlin')
+) as v(id, relation_id, author_user_id, author_name, body, pinned, created_at)
+where exists (select 1 from supplier_relations r where r.id = v.relation_id)
+on conflict (id) do nothing;
+
+-- Any other relation's internal note moves over as a pinned note by its owner.
+insert into supplier_notes (id, relation_id, author_user_id, author_name, body, pinned, created_at, updated_at)
+select 'note-migrated-' || r.id, r.id, r.owner_user_id, coalesce(u.name, 'Unknown'),
+       r.internal_note, true, r.created_at, r.created_at
+from supplier_relations r
+left join users u on u.id = r.owner_user_id
+where coalesce(trim(r.internal_note), '') <> ''
+  and r.id not in ('rel:principal_urban_habitat:bauparts', 'rel:principal_nordwohn:bauparts')
+on conflict (id) do nothing;
+
+-- ── LYNK-114: document review (same as 2026-12-03_document_review.sql) ────────
+-- == IBAN change: the Commerzbank account, first approval by Jonas Becker ====
+update data_governance_requests set
+  requested_by = 'Laura Heinz',
+  requested_at = '27 Nov 2026, 09:14',
+  reason = 'New payout account at Commerzbank, valid as of 01 Dec 2026. The UniCredit account ends on 30 Nov 2026.',
+  fields = '[{"label":"IBAN","before":"DE44 7002 0270 0012 3130 00","after":"DE21 7004 0041 0222 4410 00","sensitive":true},
+             {"label":"Bank Name","before":"UniCredit Bank","after":"Commerzbank"},
+             {"label":"BIC / SWIFT","before":"HYVEDEMMXXX","after":"COBADEFFXXX"},
+             {"label":"Valid from","before":"2021-03-01","after":"2026-12-01"}]',
+  status = U&'Endorsed \2014 Awaiting 2nd Approval',
+  approval_step = 2,
+  endorsed_by = (select id from users where id = 'u-jonas-becker'),
+  endorsed_at = '28 Nov 2026, 16:05',
+  rejection_reason = null
+ where id = 'dgr-1';
+
+update tickets set
+  title = U&'IBAN change request \2014 awaiting second approval',
+  age_label = '5 days ago', primary_action = 'Approve',
+  status = 'To do', resolved = false, resolved_at = null
+ where id = 't5';
+
+-- == BauParts documents ======================================================
+-- Conflict Minerals: the supplier resubmitted as requested.
+-- \u0055 is U: the SQL Editor reads a keyword plus a word as a table name, even inside strings.
+update supplier_docs set
+  expiry_date = '30 Sep 2027', days_until_expiry = 301, status = 'pending-review',
+  status_note = 'BauParts GmbH resubmitted the declaration as requested. It is waiting for your review.',
+  uploaded_by = 'Laura Heinz', uploaded_at = timestamptz '2026-11-28 10:20 Europe/Berlin',
+  check_result = 'Manual review', file_url = '/samples/sample-document.pdf',
+  history = '[{"date":"02 Feb 2026","event":"Document uploaded by supplier","actor":"Jonas Bauer","type":"upload"},
+              {"date":"05 Feb 2026","event":"\u0055pdate requested","actor":"Sabine M\u00fcller","type":"update-requested","reason":"Unreadable or incomplete","comment":"Smelter list is incomplete."},
+              {"date":"28 Nov 2026","event":"Resubmitted by supplier","actor":"Laura Heinz","type":"upload"}]'
+ where id = 'doc-002';
+
+-- ISO 9001: renewal waiting for review (history unchanged). Status set here too,
+-- so the check holds even if the renewal was approved in the app before.
+update supplier_docs set
+  status = 'pending-review',
+  uploaded_by = 'Jonas Bauer', uploaded_at = timestamptz '2026-06-20 14:12 Europe/Berlin',
+  check_result = 'Manual review', file_url = '/samples/sample-document.pdf'
+ where id = 'doc-003';
+
+-- Trade Licence: approved, expiring 14 Feb 2027.
+update supplier_docs set
+  expiry_date = '14 Feb 2027', days_until_expiry = 73, status = 'warning-60',
+  uploaded_by = 'Laura Heinz', uploaded_at = timestamptz '2024-08-31 11:00 Europe/Berlin',
+  check_result = 'Manual review', file_url = '/samples/sample-document.pdf',
+  history = '[{"date":"31 Aug 2024","event":"Document verified \u2014 valid","actor":"System","type":"verified"},
+              {"date":"01 Dec 2026","event":"Reminder sent automatically","actor":"System","type":"reminder"}]'
+ where id = 'doc-006';
+
+insert into supplier_docs (id, supplier_id, supplier_name, trade, document_name, document_category,
+                           expiry_date, days_until_expiry, does_not_expire, status, status_note, history,
+                           uploaded_by, uploaded_at, check_result, requires_four_eyes,
+                           first_approved_by, first_approved_at, data_change_id, file_url)
+values
+  ('doc-bauparts-48b', 'bauparts', 'BauParts GmbH', 'Construction',
+    U&'Exemption certificate \00A7 48b EStG', 'Tax', '31 Dec 2027', 393, false, 'valid', null,
+    '[{"date":"03 Nov 2026","event":"Document uploaded by supplier","actor":"Laura Heinz","type":"upload"},
+      {"date":"03 Nov 2026","event":"BZSt online check passed","actor":"System","type":"verified"},
+      {"date":"04 Nov 2026","event":"Approved","actor":"Sabine M\u00fcller","type":"approved"}]',
+    'Laura Heinz', timestamptz '2026-11-03 09:00 Europe/Berlin',
+    U&'BZSt online check passed \00B7 03 Nov 2026', false, null, null, null, '/samples/sample-document.pdf'),
+  ('doc-bauparts-coc', 'bauparts', 'BauParts GmbH', 'Construction',
+    'Code of Conduct', 'Compliance', null, 0, true, 'valid', null,
+    '[{"date":"12 Mar 2025","event":"Signed by supplier","actor":"Laura Heinz","type":"upload"},
+      {"date":"14 Mar 2025","event":"Approved","actor":"Sabine M\u00fcller","type":"approved"}]',
+    'Laura Heinz', timestamptz '2025-03-12 10:41 Europe/Berlin',
+    'Signed', false, null, null, null, '/samples/sample-document.pdf'),
+  ('doc-bauparts-bank-confirmation', 'bauparts', 'BauParts GmbH', 'Construction',
+    'Bank confirmation', 'Finance', null, 0, true, 'pending-review',
+    'Confirms the new Commerzbank payout account. Needs a second approval by a different person.',
+    '[{"date":"27 Nov 2026","event":"Document uploaded by supplier","actor":"Laura Heinz","type":"upload"},
+      {"date":"28 Nov 2026","event":"First approval","actor":"Jonas Becker","type":"first-approval"}]',
+    'Laura Heinz', timestamptz '2026-11-27 09:14 Europe/Berlin',
+    null, true, (select id from users where id = 'u-jonas-becker'),
+    timestamptz '2026-11-28 16:05 Europe/Berlin',
+    (select id from data_governance_requests where id = 'dgr-1'), '/samples/sample-document.pdf')
+on conflict (id) do update set
+  document_name = excluded.document_name, document_category = excluded.document_category,
+  expiry_date = excluded.expiry_date, days_until_expiry = excluded.days_until_expiry,
+  does_not_expire = excluded.does_not_expire, status = excluded.status, status_note = excluded.status_note,
+  history = excluded.history, uploaded_by = excluded.uploaded_by, uploaded_at = excluded.uploaded_at,
+  check_result = excluded.check_result, requires_four_eyes = excluded.requires_four_eyes,
+  first_approved_by = excluded.first_approved_by, first_approved_at = excluded.first_approved_at,
+  data_change_id = excluded.data_change_id, file_url = excluded.file_url;
+
+-- Heckmann's bank confirmation is four-eyes too (already approved).
+update supplier_docs set requires_four_eyes = true, does_not_expire = true
+ where id = 'doc-heckmann-bank-confirmation';
+
+-- == Ticket for the resubmitted declaration ==================================
+insert into tickets (id, title, criticality, entity_name, entity_type, age_label, primary_action,
+                     source, category, target_id)
+values ('t-bauparts-cmd', U&'Conflict Minerals Declaration \2014 resubmitted, review needed', 'high',
+        'BauParts GmbH', 'Supplier', '5 days ago', 'Review', 'compliance-monitoring',
+        'Document compliance', 'doc-002')
+on conflict (id) do update set
+  title = excluded.title, primary_action = excluded.primary_action, target_id = excluded.target_id,
+  status = 'To do', resolved = false, resolved_at = null;
+
+-- == Activity: the resubmission ==============================================
+insert into activity_log (occurred_at, actor, entity_name, supplier_id, principal_id, action, detail, tone, kind)
+select timestamptz '2026-11-28 10:20 Europe/Berlin', 'Laura Heinz', 'BauParts GmbH', 'bauparts',
+       'principal_urban_habitat', 'Document resubmitted by supplier', 'Conflict Minerals Declaration',
+       'warning', 'document'
+where exists (select 1 from suppliers where id = 'bauparts')
+  and not exists (select 1 from activity_log
+                   where supplier_id = 'bauparts' and action = 'Document resubmitted by supplier'
+                     and detail = 'Conflict Minerals Declaration');
+
+-- -- LYNK-114: principal-only sections, note attachments, contract file names
+--    (same as 2026-12-05_profile_internal_sections.sql) --------------------
+-- == BauParts relations ======================================================
+update supplier_relations set
+  id_no_2 = '300045',
+  team_code = 'PB-01',
+  erp_sync_status = 'synced',
+  erp_synced_at = timestamptz '2026-11-12 08:14 Europe/Berlin',
+  sepa_mandates = '[{"company":"Urban Habitat Commercial GmbH","reference":"URB-C-000812","since":"2022-04-01","status":"Active (B2B)"}]',
+  additional_fields = '[{"label":"SAP search term 1 / 2","value":"BAUPARTS / MUC","maintained_by":"Principal"},
+                        {"label":"KYC compliance check","value":"Passed 10 Mar 2026","maintained_by":"Principal (compliance team)"}]'
+ where id = 'rel:principal_urban_habitat:bauparts';
+
+update supplier_relations set
+  erp_sync_status = 'not-connected',
+  erp_synced_at = null,
+  additional_fields = '[{"label":"Framework category","value":"B - regional","maintained_by":"Principal"}]'
+ where id = 'rel:principal_nordwohn:bauparts';
+
+-- == Note with the Q2 audit report ===========================================
+insert into supplier_notes (id, relation_id, author_user_id, author_name, body, pinned, attachments, created_at, updated_at)
+select 'note-bauparts-uh-audit', 'rel:principal_urban_habitat:bauparts',
+       (select u.id from users u where u.id = 'u-sabine-mueller'), U&'Sabine M\00FCller',
+       U&'Q2 audit done on site in M\00FCnchen. Report attached.', false,
+       '[{"name":"Audit_Q2-2026.pdf","file_url":"/samples/sample-document.pdf"}]',
+       timestamptz '2026-06-30 16:00 Europe/Berlin', timestamptz '2026-06-30 16:00 Europe/Berlin'
+where exists (select 1 from supplier_relations where id = 'rel:principal_urban_habitat:bauparts')
+on conflict (id) do update set attachments = excluded.attachments;
+
+-- == Framework contract PDF ==================================================
+update contracts set file_name = 'Framework_FWK-2024-0047.pdf' where ref = 'FWK-2024-0047';
+
+-- == LYNK-114: Contracts tab (2026-12-06_contracts_profile.sql) ==============
+update contracts set
+  title = 'Scaffolding and site safety Bavaria',
+  start_date = '01 Jul 2024',
+  end_date = '18 Dec 2026'
+ where ref = 'FWK-2024-0047';
+
+-- == LYNK-114: portal status, reason split (2026-12-06_portal_status.sql) ======
+-- == Split the existing reasons ==============================================
+update supplier_relations
+   set status_automatic = true
+ where status = 'Blocked' and status_changed_by = 'System' and not status_automatic;
+
+update supplier_relations set status_reason_category = case
+    when status_automatic then 'Missing document'
+    when status_reason ilike 'Quality issues%' or status_reason ilike '%safety%' then 'Quality issues'
+    when status_reason ilike 'Compliance violation%' then 'Compliance violation'
+    when status_reason ilike 'Payment or fraud suspicion%' then 'Payment or fraud suspicion'
+    when status_reason ilike 'Contract breach%' then 'Contract breach'
+    when status_reason ilike 'Company holidays%' or status_reason ilike 'Winter break%' then 'Company holidays'
+    when status_reason ilike 'Capacity limit%' then 'Capacity limit'
+    else 'Other'
+  end
+ where status in ('Blocked', 'Inactive') and status_reason_category is null;
+
+-- The old text becomes the internal comment, unless it was only the category.
+update supplier_relations
+   set status_comment = status_reason
+ where status_comment is null
+   and status_reason is not null
+   and status_reason <> coalesce(status_reason_category, '');
+
+-- Blocked group companies: shared category next to the internal reason.
+update supplier_relations r
+   set group_companies = (
+     select jsonb_agg(
+              case when g->>'status' = 'Blocked' and g->>'status_reason_category' is null
+                   then g || jsonb_build_object('status_reason_category',
+                          case when g->>'status_reason' ilike 'Quality issues%' then 'Quality issues'
+                               when g->>'status_reason' ilike 'Compliance violation%' then 'Compliance violation'
+                               when g->>'status_reason' ilike 'Payment or fraud suspicion%' then 'Payment or fraud suspicion'
+                               when g->>'status_reason' ilike 'Contract breach%' then 'Contract breach'
+                               else 'Other' end)
+                   else g end
+              order by t.ord)
+       from jsonb_array_elements(r.group_companies) with ordinality as t(g, ord))
+ where jsonb_typeof(r.group_companies) = 'array'
+   and jsonb_array_length(r.group_companies) > 0
+   and exists (select 1 from jsonb_array_elements(r.group_companies) g
+                where g->>'status' = 'Blocked' and g->>'status_reason_category' is null);
+
+-- == LYNK-114: second tenant, Nordwohn AG (2026-12-06_principal_switch.sql) ====
+-- == Jonas Keller (Nordwohn) =================================================
+insert into users (id, name, email, team, avatar_initials, principal_id)
+values ('u-jonas-keller', 'Jonas Keller', 'jonas.keller@nordwohn.de', 'Einkauf Nordwohn', 'JK', 'principal_nordwohn')
+on conflict (id) do update set principal_id = excluded.principal_id, team = excluded.team;
+
+update supplier_relations set owner_user_id = 'u-jonas-keller'
+ where id = 'rel:principal_nordwohn:bauparts' and owner_user_id is null;
+
+update supplier_notes set author_user_id = 'u-jonas-keller'
+ where id = 'note-bauparts-nw-1' and author_user_id is null;
+
+-- == Nordwohn requirement: tariff compliance declaration =====================
+insert into supplier_docs (id, supplier_id, supplier_name, trade, document_name, document_category,
+                           expiry_date, days_until_expiry, does_not_expire, status, status_note, history,
+                           uploaded_by, uploaded_at, check_result, file_url, principal_id)
+select 'doc-bauparts-nw-tariff', 'bauparts', 'BauParts GmbH', 'Construction',
+       'Tariff compliance declaration', 'Compliance', '31 Dec 2026', 25, false, 'pending-review',
+       'BauParts GmbH uploaded the declaration for 2026. It is waiting for your review.',
+       '[{"date":"02 Dec 2026","event":"Document uploaded by supplier","actor":"Laura Heinz","type":"upload"}]',
+       'Laura Heinz', timestamptz '2026-12-02 10:30 Europe/Berlin', 'Manual review',
+       '/samples/sample-document.pdf', 'principal_nordwohn'
+where exists (select 1 from suppliers where id = 'bauparts')
+on conflict (id) do update set principal_id = excluded.principal_id;
+
+-- == Nordwohn framework contract =============================================
+insert into contracts (id, supplier_name, ref, type, annual_value, end_date, renewal_by, notice_period,
+                       time_left_label, status, file_name, title, start_date, principal_id)
+values ('c-nw-1', 'BauParts GmbH', 'NW-RV-2025-12', 'Framework', 95000, '31 Dec 2027', '30 Sep 2027', '90d',
+        '390d left', 'Active', 'Rahmenvertrag_NW-RV-2025-12.pdf', 'Scaffolding services', '01 Jan 2025',
+        'principal_nordwohn')
+on conflict (id) do update set principal_id = excluded.principal_id, title = excluded.title,
+  start_date = excluded.start_date, file_name = excluded.file_name;
+
+-- == Nordwohn task ===========================================================
+insert into tickets (id, title, criticality, entity_name, entity_type, age_label, primary_action,
+                     source, category, target_id, status, assignee_id, principal_id)
+values ('t-nw-1', 'Tariff compliance declaration - review needed', 'high', 'BauParts GmbH', 'Supplier',
+        '4 days ago', 'Review', 'compliance-monitoring', 'Document compliance', 'doc-bauparts-nw-tariff',
+        'To do', 'u-jonas-keller', 'principal_nordwohn')
+on conflict (id) do update set principal_id = excluded.principal_id, assignee_id = excluded.assignee_id;
+
+-- == LYNK-114: healthy supplier scenario, Vogel Dachtechnik (2026-12-07_healthy_supplier.sql) ==
+-- == Company data, contacts, bank accounts (head office = only branch) =======
+update supplier_associates set
+  branch_name = U&'D\00FCsseldorf',
+  legal_form = 'GmbH',
+  industry = 'Roofing',
+  vat_id = 'DE301558214',
+  tax_number = '103/5714/2208',
+  register_no = 'HRB 81422',
+  register_court = U&'D\00FCsseldorf Local Court',
+  website = 'vogel-dach.de',
+  street = 'Kesselstrasse 9',
+  postcode = '40221',
+  city = U&'D\00FCsseldorf',
+  country = 'Germany',
+  phone = '+49 211 1234 000',
+  email = 'info@vogel-dach.de',
+  correspondence_language = 'German',
+  onboarding_status = 'Completed',
+  contacts = '[{"area":"Orders & dispatch","name":"Hans Vogel","function":"Owner","phone":"+49 211 1234 015","extension":"15","mobile":"+49 171 223 4015","email":"hans@vogel-dach.de","primary":true},
+               {"area":"Accounting","name":"Petra Lenz","function":"Bookkeeping","phone":"+49 211 1234 020","extension":"20","mobile":null,"email":"buchhaltung@vogel-dach.de","primary":false},
+               {"area":"Emergency","name":"Storm damage hotline","function":"24/7 dispatch","phone":"+49 211 1234 999","extension":null,"mobile":null,"email":"notdienst@vogel-dach.de","primary":false}]',
+  bank_accounts = '[{"purpose":"Payout","holder":"Vogel Dachtechnik GmbH","iban":"DE12 3005 0110 1008 4471 25","bic":"DUSSDEDDXXX","bank_name":"Stadtsparkasse Duesseldorf","valid_from":"2023-01-01","valid_until":null,"approval_status":"Approved","approvals":2,"approvals_required":2}]',
+  updated_at = now()
+ where id = 'vogel-hq';
+
+-- == Relation with Urban Habitat ==============================================
+update supplier_relations set
+  status = 'Approved',
+  role = 'Creditor',
+  business_partner_no = '4711-0095',
+  owner_user_id = (select u.id from users u where u.id = 'u-leonie-hartmann'),
+  segmentation = 'A',
+  premium = true,
+  id_no_2 = '300112',
+  team_code = 'RF-02',
+  erp_sync_status = 'synced',
+  erp_synced_at = timestamptz '2026-12-01 07:30 Europe/Berlin',
+  group_companies = '[{"name":"Urban Habitat Residential GmbH","erp_system":"SAP S/4HANA Residential","role":"Creditor","creditor_no":"300112","debtor_no":null,"status":"Active","status_reason":null,"since":"2023-02-01"},
+                      {"name":"Urban Habitat Commercial GmbH","erp_system":"SAP S/4HANA Commercial","role":"Creditor","creditor_no":"310140","debtor_no":null,"status":"Active","status_reason":null,"since":"2023-02-01"}]',
+  additional_fields = '[{"label":"SAP search term 1 / 2","value":"VOGEL / DUS","maintained_by":"Principal"}]'
+ where id = 'rel:principal_urban_habitat:vogel';
+
+-- == Required documents, all approved =========================================
+insert into supplier_docs (id, supplier_id, supplier_name, trade, document_name, document_category,
+                           expiry_date, days_until_expiry, does_not_expire, status, history,
+                           uploaded_by, uploaded_at, check_result, file_url)
+select v.id, 'vogel', 'Vogel Dachtechnik GmbH', 'Roofing', v.name, v.category, v.expiry, v.days, v.no_expiry,
+       'valid', v.history::jsonb, 'Hans Vogel', v.uploaded, v.check_result, '/samples/sample-document.pdf'
+from (values
+  ('doc-vogel-incorporation', 'Certificate of Incorporation', 'Legal', null, 0, true,
+   timestamptz '2023-01-12 09:00 Europe/Berlin', 'Manual review passed',
+   '[{"date":"12 Jan 2023","event":"Document uploaded by supplier","actor":"Hans Vogel","type":"upload"},{"date":"13 Jan 2023","event":"Approved","actor":"Leonie Hartmann","type":"approved"}]'),
+  ('doc-vogel-vat', 'VAT Registration Certificate', 'Tax', null, 0, true,
+   timestamptz '2023-01-12 09:05 Europe/Berlin', 'Manual review passed',
+   '[{"date":"12 Jan 2023","event":"Document uploaded by supplier","actor":"Hans Vogel","type":"upload"},{"date":"13 Jan 2023","event":"Approved","actor":"Leonie Hartmann","type":"approved"}]'),
+  ('doc-vogel-liability', 'Public Liability Insurance', 'Insurance', '31 Aug 2028', 634, false,
+   timestamptz '2026-08-20 14:10 Europe/Berlin', 'Manual review passed',
+   '[{"date":"20 Aug 2026","event":"Document uploaded by supplier","actor":"Hans Vogel","type":"upload"},{"date":"21 Aug 2026","event":"Approved","actor":"Leonie Hartmann","type":"approved"}]'),
+  ('doc-vogel-bank', 'Bank Confirmation Letter', 'Finance', null, 0, true,
+   timestamptz '2023-01-12 09:10 Europe/Berlin', 'Four-eyes approval complete',
+   '[{"date":"12 Jan 2023","event":"Document uploaded by supplier","actor":"Hans Vogel","type":"upload"},{"date":"16 Jan 2023","event":"Approved (second approval)","actor":"Leonie Hartmann","type":"approved"}]'),
+  ('doc-vogel-trade', 'Trade Licence', 'Legal', '30 Jun 2029', 937, false,
+   timestamptz '2026-11-09 10:00 Europe/Berlin', 'Manual review passed',
+   '[{"date":"9 Nov 2026","event":"Document uploaded by supplier","actor":"Hans Vogel","type":"upload"},{"date":"10 Nov 2026","event":"Approved","actor":"Leonie Hartmann","type":"approved"}]')
+) as v(id, name, category, expiry, days, no_expiry, uploaded, check_result, history)
+where exists (select 1 from suppliers where id = 'vogel')
+on conflict (id) do update set
+  status = excluded.status, expiry_date = excluded.expiry_date, days_until_expiry = excluded.days_until_expiry,
+  does_not_expire = excluded.does_not_expire, history = excluded.history, check_result = excluded.check_result,
+  file_url = excluded.file_url;
+
+update supplier_docs set file_url = '/samples/sample-document.pdf' where id = 'doc-018' and file_url is null;
+
+-- == Contract: active until 2028 ==============================================
+update contracts set
+  title = 'Roof maintenance and storm damage NRW',
+  start_date = '01 Feb 2026',
+  end_date = '31 Jan 2028',
+  renewal_by = '31 Oct 2027',
+  time_left_label = '421d left',
+  status = 'Active',
+  file_name = 'Service_SVC-2026-0031.pdf'
+ where id = 'c8';
+
+-- == A short, calm history ====================================================
+insert into activity_log (occurred_at, actor, entity_name, supplier_id, principal_id, action, detail, tone, kind)
+select v.at, v.actor, 'Vogel Dachtechnik GmbH', 'vogel', 'principal_urban_habitat', v.action, v.detail, v.tone, v.kind
+from (values
+  (timestamptz '2026-11-10 10:00 Europe/Berlin', 'Leonie Hartmann', 'Document approved: Trade Licence', null, 'success', 'document'),
+  (timestamptz '2025-12-15 09:00 Europe/Berlin', 'Leonie Hartmann', 'Profile last updated ' || U&'\2014' || ' annual review', null, 'medium', 'data')
+) as v(at, actor, action, detail, tone, kind)
+where exists (select 1 from suppliers where id = 'vogel')
+  and not exists (select 1 from activity_log a where a.supplier_id = 'vogel' and a.action = v.action and a.occurred_at = v.at);

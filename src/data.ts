@@ -1,8 +1,9 @@
-import type { Supplier, Ticket, SupplierDoc, Contract, DataGovernanceRequest, OnboardingCase, Catalogue, Principal, DirectoryCompany, CatalogueLineDiff, ChatMessage, User, SupplierAssociate, AssociateContact, PortalSupplierRelation, ActivityEntry } from "./types";
-import { PRINCIPAL_COMPANY, PRINCIPAL_PROFILE, PROCUREMENT_MANAGER, PROCUREMENT_MANAGER_ROLE } from "./lib/principal";
+import type { Supplier, Ticket, SupplierDoc, Contract, DataGovernanceRequest, OnboardingCase, Catalogue, Principal, DirectoryCompany, CatalogueLineDiff, ChatMessage, User, SupplierAssociate, AssociateContact, AssociateService, PortalSupplierRelation, SupplierRelation, ActivityEntry, SupplierNote } from "./types";
+import { PRINCIPAL_PROFILE, PROCUREMENT_MANAGER_ROLE, TENANT, TENANTS, URBAN_HABITAT_ID, NORDWOHN_ID } from "./lib/principal";
 import { relationshipId } from "./lib/relationship";
 
-export const PRINCIPAL_ID = "principal_urban_habitat";
+/** The signed-in principal (tenant) for this session; Urban Habitat unless the landing page picked Nordwohn. */
+export const PRINCIPAL_ID = TENANT.id;
 
 /**
  * The Principal's procurement staff — who a task can be assigned to. Mirrors the
@@ -20,6 +21,8 @@ export const USERS: User[] = [
   { id: "u-florian-brandstaetter", name: "Florian Brandstätter", email: "florian.brandstaetter@urbanhabitat-management.de", team: "Procurement South", avatarInitials: "FB" },
   { id: "u-aylin-demir", name: "Aylin Demir", email: "aylin.demir@urbanhabitat-management.de", team: "Procurement South", avatarInitials: "AD" },
   { id: "u-tobias-huber", name: "Tobias Huber", email: "tobias.huber@urbanhabitat-management.de", team: "Procurement South", avatarInitials: "TH" },
+  // Nordwohn AG's procurement manager (second tenant, LYNK-114).
+  { id: "u-jonas-keller", name: "Jonas Keller", email: "jonas.keller@nordwohn.de", team: "Einkauf Nordwohn", avatarInitials: "JK", principalId: NORDWOHN_ID },
 ];
 
 /**
@@ -51,12 +54,12 @@ export const SEED_TICKET_ASSIGNEES: Record<string, string> = {
 // (see src/lib/principal.ts). The rest are other Principals a supplier may also
 // work with; they exist to make the portal look realistic, nothing acts on them.
 export const PRINCIPALS: Principal[] = [
-  { id: PRINCIPAL_ID, name: PRINCIPAL_COMPANY, associatesCount: PRINCIPAL_PROFILE.regionalOffices.length },
+  { id: URBAN_HABITAT_ID, name: TENANTS[URBAN_HABITAT_ID].company, associatesCount: PRINCIPAL_PROFILE.regionalOffices.length },
   { id: "principal_wincasa", name: "Wincasa", associatesCount: 3 },
   { id: "principal_gch", name: "GCH", associatesCount: 2 },
   { id: "principal_at_immobilien", name: "AT Immobilien", associatesCount: 4 },
   // BauParts' second principal in the LYNK-114 example workbook.
-  { id: "principal_nordwohn", name: "Nordwohn AG", associatesCount: 1 },
+  { id: NORDWOHN_ID, name: TENANTS[NORDWOHN_ID].company, associatesCount: 1 },
 ];
 
 /* Supplier associates, relations and profile activity ----------------------
@@ -84,6 +87,8 @@ const associate = (a: Partial<SupplierAssociate> & Pick<SupplierAssociate, "id" 
   onboardingStatus: null,
   contacts: null,
   bankAccounts: null,
+  services: null,
+  regions: null,
   ...a,
 });
 
@@ -97,6 +102,15 @@ const contact = (c: Partial<AssociateContact> & Pick<AssociateContact, "name">):
   primary: false,
   ...c,
 });
+
+const service = (
+  marketplace: string,
+  category: string,
+  name: string,
+  pricingType: string,
+  price: number | null = null,
+  unit: string | null = null
+): AssociateService => ({ marketplace, category, service: name, pricingType, price, unit, available: true });
 
 export const SUPPLIER_ASSOCIATES: SupplierAssociate[] = [
   associate({
@@ -118,7 +132,7 @@ export const SUPPLIER_ASSOCIATES: SupplierAssociate[] = [
       contact({ name: "Martin Weber", function: "Supplier Manager", email: "martin.weber@eurobau-components.de", primary: true }),
     ],
     bankAccounts: [
-      { purpose: "Payout", holder: "EuroBau Components GmbH", iban: "DE89 3704 0044 0532 0130 00", bic: "COBADEHHXXX", bankName: "Commerzbank AG", validFrom: null, validUntil: null, approvalStatus: "Approved" },
+      { purpose: "Payout", holder: "EuroBau Components GmbH", iban: "DE89 3704 0044 0532 0130 00", bic: "COBADEHHXXX", bankName: "Commerzbank AG", validFrom: null, validUntil: null, approvalStatus: "Approved", approvals: 2, approvalsRequired: 2 },
     ],
   }),
   associate({
@@ -138,7 +152,7 @@ export const SUPPLIER_ASSOCIATES: SupplierAssociate[] = [
     onboardingStatus: "In progress",
     contacts: [],
     bankAccounts: [
-      { purpose: "Payout", holder: "Yilmaz Elektrotechnik GmbH", iban: "DE89 3704 0044 0532 0130 00", bic: "COBADEFFXXX", bankName: "Commerzbank AG", validFrom: null, validUntil: null, approvalStatus: "Approved" },
+      { purpose: "Payout", holder: "Yilmaz Elektrotechnik GmbH", iban: "DE89 3704 0044 0532 0130 00", bic: "COBADEFFXXX", bankName: "Commerzbank AG", validFrom: null, validUntil: null, approvalStatus: "Approved", approvals: 2, approvalsRequired: 2 },
     ],
   }),
   associate({
@@ -171,9 +185,20 @@ export const SUPPLIER_ASSOCIATES: SupplierAssociate[] = [
       contact({ name: "Jens Vogt", function: "Lawyer (external)", area: "Legal", phone: "+49 89 220 1180", email: "vogt@kanzlei-vogt.de" }),
     ],
     bankAccounts: [
-      { purpose: "Payout", holder: "BauParts GmbH", iban: "DE44 7002 0270 0012 3130 00", bic: "HYVEDEMMXXX", bankName: "UniCredit Bank", validFrom: "2021-03-01", validUntil: "2026-11-30", approvalStatus: "Approved" },
-      { purpose: "Payout", holder: "BauParts GmbH", iban: "DE21 7004 0041 0222 4410 00", bic: "COBADEFFXXX", bankName: "Commerzbank", validFrom: "2026-12-01", validUntil: null, approvalStatus: "Pending four-eyes approval (first approval done)" },
-      { purpose: "Direct debit", holder: "BauParts GmbH", iban: "DE44 7002 0270 0012 3130 00", bic: "HYVEDEMMXXX", bankName: "UniCredit Bank", validFrom: "2022-04-01", validUntil: null, approvalStatus: "Approved" },
+      { purpose: "Payout", holder: "BauParts GmbH", iban: "DE44 7002 0270 0012 3130 00", bic: "HYVEDEMMXXX", bankName: "UniCredit Bank", validFrom: "2021-03-01", validUntil: "2026-11-30", approvalStatus: "Approved", approvals: 2, approvalsRequired: 2 },
+      { purpose: "Payout", holder: "BauParts GmbH", iban: "DE21 7004 0041 0222 4410 00", bic: "COBADEFFXXX", bankName: "Commerzbank", validFrom: "2026-12-01", validUntil: null, approvalStatus: "Pending", approvals: 1, approvalsRequired: 2 },
+      { purpose: "Direct debit", holder: "BauParts GmbH", iban: "DE44 7002 0270 0012 3130 00", bic: "HYVEDEMMXXX", bankName: "UniCredit Bank", validFrom: "2022-04-01", validUntil: null, approvalStatus: "Approved", approvals: 2, approvalsRequired: 2 },
+    ],
+    services: [
+      service(PRINCIPAL_ID, "Construction", "Concrete formwork", "As per contract (SPA Bau Bayern 2026)"),
+      service(PRINCIPAL_ID, "Construction", "Steel erection", "As per contract (SPA Bau Bayern 2026)"),
+      service(PRINCIPAL_ID, "Site Safety", "Scaffold supply", "Hourly rate", 68, "per hour"),
+      service(PRINCIPAL_ID, "Site Safety", "Safety barriers", "As per contract"),
+      service("principal_nordwohn", "Site Safety", "Scaffold supply", "Hourly rate", 72, "per hour"),
+    ],
+    regions: [
+      { country: "DE", state: "Bavaria", district: "Upper Bavaria", zipCodes: "80*, 81*, 82*, 85*" },
+      { country: "DE", state: "Bavaria", district: "Lower Bavaria", zipCodes: "84*" },
     ],
   }),
   associate({
@@ -190,6 +215,8 @@ export const SUPPLIER_ASSOCIATES: SupplierAssociate[] = [
     contacts: [
       contact({ name: "Tim Öztürk", function: "Branch Manager", area: "Orders & dispatch", phone: "+49 821 778 400", extension: "401", mobile: "+49 171 778 4010", email: "t.oeztuerk@bauparts.de", primary: true }),
     ],
+    services: [service(PRINCIPAL_ID, "Site Safety", "Scaffold supply", "Hourly rate", 68, "per hour")],
+    regions: [{ country: "DE", state: "Bavaria", district: "Swabia", zipCodes: "86*, 87*, 89*" }],
   }),
   associate({
     id: "bauparts-stuttgart",
@@ -206,6 +233,8 @@ export const SUPPLIER_ASSOCIATES: SupplierAssociate[] = [
     contacts: [
       contact({ name: "Aylin Schreiber", function: "Branch Manager", area: "Orders & dispatch", phone: "+49 711 900 220", extension: "221", email: "a.schreiber@bauparts.de", primary: true }),
     ],
+    services: [{ ...service(PRINCIPAL_ID, "Construction", "Concrete formwork", "As per contract"), available: false }],
+    regions: [{ country: "DE", state: "Baden-Württemberg", district: "Stuttgart", zipCodes: "70*, 71*, 73*" }],
   }),
 ];
 
@@ -215,15 +244,21 @@ const relation = (
   stage: PortalSupplierRelation["stage"],
   pendingCount = 0,
   changesRequestedCount = 0,
-  status: PortalSupplierRelation["status"] = "Approved"
+  status: PortalSupplierRelation["status"] = "Approved",
+  shared: Partial<Pick<PortalSupplierRelation, "statusUntil" | "statusReasonCategory" | "statusAutomatic" | "blockedCompanies">> = {}
 ): PortalSupplierRelation => ({
   id: relationshipId(principalId, supplierId),
   principalId,
   supplierId,
   stage,
   status,
+  statusUntil: null,
   pendingCount,
   changesRequestedCount,
+  statusReasonCategory: null,
+  statusAutomatic: false,
+  blockedCompanies: [],
+  ...shared,
 });
 
 /** Supplier-visible relation columns only — the same allow-list the DB query uses. */
@@ -234,8 +269,18 @@ export const SUPPLIER_RELATIONS: PortalSupplierRelation[] = [
   relation("principal_at_immobilien", "supplier_martin_weber", "prospect", 3, 0),
   relation(PRINCIPAL_ID, "supplier_mehmet_yilmaz", "prospect", 4, 1),
   relation("principal_wincasa", "supplier_mehmet_yilmaz", "prospect"),
-  relation(PRINCIPAL_ID, "bauparts", "supplier"),
-  relation("principal_nordwohn", "bauparts", "supplier", 0, 0, "Inactive"),
+  relation(PRINCIPAL_ID, "bauparts", "supplier", 0, 0, "Approved", {
+    blockedCompanies: [{ name: "Urban Habitat Hotels GmbH", reasonCategory: "Quality issues" }],
+  }),
+  relation("principal_nordwohn", "bauparts", "supplier", 0, 0, "Inactive", {
+    statusUntil: "2027-01-06",
+    statusReasonCategory: "Company holidays",
+  }),
+  // Portal demo accounts ("Sign in as" on the landing page), mirroring the seed.
+  relation(PRINCIPAL_ID, "steinbach", "supplier", 0, 0, "Blocked", { statusReasonCategory: "Quality issues" }),
+  relation(PRINCIPAL_ID, "riedel", "supplier", 0, 0, "Blocked", { statusReasonCategory: "Missing document", statusAutomatic: true }),
+  relation(PRINCIPAL_ID, "hoffmann", "supplier", 0, 0, "Inactive", { statusUntil: "2027-03-01", statusReasonCategory: "Company holidays" }),
+  relation(PRINCIPAL_ID, "novak", "prospect"),
 ];
 
 /**
@@ -250,7 +295,7 @@ export function supplierActivitySeed(now = new Date()): ActivityEntry[] {
     d.setHours(h, m, 0, 0);
     return d.toISOString();
   };
-  const entry = (n: number, occurredAt: string, actor: string, action: string, detail: string | null, tone: ActivityEntry["tone"]): ActivityEntry => ({
+  const entry = (n: number, occurredAt: string, actor: string, action: string, detail: string | null, tone: ActivityEntry["tone"], kind: ActivityEntry["kind"]): ActivityEntry => ({
     id: `act-bauparts-${n}`,
     supplierId: "bauparts",
     occurredAt,
@@ -258,16 +303,19 @@ export function supplierActivitySeed(now = new Date()): ActivityEntry[] {
     action,
     detail,
     tone,
+    principalId: PRINCIPAL_ID,
+    kind,
   });
   return [
-    entry(1, at(0, 9, 14), "Laura Heinz", "IBAN change request submitted by supplier", "New payout account Commerzbank from 2026-12-01", "warning"),
-    entry(2, at(1, 15, 30), "Sabine Müller", "Manual compliance reminder sent", "Trade Licence", "neutral"),
-    entry(3, "2026-06-01T06:00:00Z", "System", "30-day auto-notification sent for ISO 9001", null, "danger"),
-    entry(4, "2026-05-15T06:00:00Z", "System", "Public Liability Insurance expired — supplier blocked", "Automatic block (missing document)", "danger"),
-    entry(5, "2026-03-10T10:20:00Z", "Laura Heinz", "Compliance resolved — insurance uploaded", "Automatic unblock", "success"),
-    entry(6, "2026-02-18T07:00:00Z", "System", "Compliance flag raised on Framework Contract", null, "warning"),
-    entry(7, "2026-01-03T07:00:00Z", "System", "Contract renewal reminder triggered", "FWK-2024-0047", "neutral"),
-    entry(8, "2025-12-15T09:00:00Z", "Sabine Müller", "Profile last updated — annual review", null, "neutral"),
+    entry(1, at(0, 9, 14), "Laura Heinz", "IBAN change request submitted by supplier", "New payout account Commerzbank from 2026-12-01", "warning", "data"),
+    entry(2, at(1, 15, 30), "Sabine Müller", "Manual compliance reminder sent", "Trade Licence", "warning", "document"),
+    entry(9, "2026-09-14T09:00:00Z", "Lukas Hoffmann", "Supplier blocked for Urban Habitat Hotels GmbH", "Quality issues (ticket QM-2291)", "critical", "status"),
+    entry(3, "2026-06-01T06:00:00Z", "System", "30-day auto-notification sent for ISO 9001", null, "warning", "document"),
+    entry(4, "2026-05-15T06:00:00Z", "System", "Public Liability Insurance expired — supplier blocked", "Automatic block (missing document)", "critical", "status"),
+    entry(5, "2026-03-10T10:20:00Z", "Laura Heinz", "Compliance resolved — insurance uploaded", "Automatic unblock", "success", "status"),
+    entry(6, "2026-02-18T07:00:00Z", "System", "Compliance flag raised on Framework Contract", null, "warning", "document"),
+    entry(7, "2026-01-03T07:00:00Z", "System", "Contract renewal reminder triggered", "FWK-2024-0047", "warning", "document"),
+    entry(8, "2025-12-15T09:00:00Z", "Sabine Müller", "Profile last updated — annual review", null, "medium", "data"),
   ];
 }
 
@@ -290,8 +338,8 @@ export const CHAT_MESSAGES: ChatMessage[] = [
     id: "msg-uh-1",
     relationshipId: relationshipId(PRINCIPAL_ID, MARTIN_ID),
     authorSide: "principal",
-    authorName: PROCUREMENT_MANAGER,
-    authorCompany: PRINCIPAL_COMPANY,
+    authorName: TENANTS[URBAN_HABITAT_ID].manager,
+    authorCompany: TENANTS[URBAN_HABITAT_ID].company,
     authorRole: PROCUREMENT_MANAGER_ROLE,
     body: "Your Public Liability Insurance expired last week, so you're blocked from new work orders until a renewed certificate is on file.",
     context: {
@@ -315,8 +363,8 @@ export const CHAT_MESSAGES: ChatMessage[] = [
     id: "msg-uh-3",
     relationshipId: relationshipId(PRINCIPAL_ID, MARTIN_ID),
     authorSide: "principal",
-    authorName: PROCUREMENT_MANAGER,
-    authorCompany: PRINCIPAL_COMPANY,
+    authorName: TENANTS[URBAN_HABITAT_ID].manager,
+    authorCompany: TENANTS[URBAN_HABITAT_ID].company,
     authorRole: PROCUREMENT_MANAGER_ROLE,
     body: "Perfect. One more thing — could you confirm the Berlin site contact is still correct?",
     createdAt: hoursAgo(6),
@@ -472,3 +520,126 @@ export const DIFF_LINES: CatalogueLineDiff[] = [
   { id: "df-9", service: "Mold treatment", category: "Preparation", unit: "m²", rate: 18.5, change: "added" },
   { id: "df-10", service: "Spray painting, radiators", category: "Detail work", unit: "piece", rate: 65.0, change: "added" },
 ];
+
+/**
+ * The full (principal-internal) relation, for the no-Supabase fallback. BauParts
+ * carries the workbook's data; every other relation is its portal row with
+ * nothing internal recorded.
+ */
+export function supplierRelationSeed(principalId: string, supplierId: string): SupplierRelation | null {
+  const base = SUPPLIER_RELATIONS.find((r) => r.principalId === principalId && r.supplierId === supplierId);
+  if (!base) return null;
+  const empty: SupplierRelation = {
+    ...base,
+    statusReason: null,
+    statusComment: null,
+    statusChangedBy: null,
+    statusChangedAt: null,
+    role: null,
+    businessPartnerNo: null,
+    ownerUserId: null,
+    segmentation: null,
+    premium: false,
+    internalNote: null,
+    groupCompanies: [],
+    idNo2: null,
+    teamCode: null,
+    erpSyncStatus: null,
+    erpSyncedAt: null,
+    sepaMandates: [],
+    additionalFields: [],
+  };
+  if (supplierId !== "bauparts") return empty;
+  if (principalId === PRINCIPAL_ID) {
+    return {
+      ...empty,
+      role: "Creditor & debtor",
+      businessPartnerNo: "4711-0045",
+      ownerUserId: "u-sabine-mueller",
+      segmentation: "A",
+      premium: true,
+      internalNote: "Preferred partner for scaffolding in Munich area. Framework renewal in negotiation.",
+      idNo2: "300045",
+      teamCode: "PB-01",
+      erpSyncStatus: "synced",
+      erpSyncedAt: "2026-11-12T07:14:00Z",
+      sepaMandates: [{ company: "Urban Habitat Commercial GmbH", reference: "URB-C-000812", since: "2022-04-01", status: "Active (B2B)" }],
+      additionalFields: [
+        { label: "SAP search term 1 / 2", value: "BAUPARTS / MUC", maintainedBy: "Principal" },
+        { label: "KYC compliance check", value: "Passed 10 Mar 2026", maintainedBy: "Principal (compliance team)" },
+      ],
+      groupCompanies: [
+        { name: "Urban Habitat Residential GmbH", erpSystem: "SAP S/4HANA Residential", role: "Creditor", creditorNo: "300045", debtorNo: null, status: "Active", statusReason: null, statusReasonCategory: null, since: "2021-03-01" },
+        { name: "Urban Habitat Commercial GmbH", erpSystem: "SAP S/4HANA Commercial", role: "Creditor & debtor", creditorNo: "310077", debtorNo: "100812", status: "Active", statusReason: null, statusReasonCategory: null, since: "2022-04-01" },
+        { name: "Urban Habitat Hotels GmbH", erpSystem: "SAP S/4HANA Commercial", role: "Creditor", creditorNo: "310078", debtorNo: null, status: "Blocked", statusReason: "Quality issues (ticket QM-2291)", statusReasonCategory: "Quality issues", since: "2026-09-14" },
+      ],
+    };
+  }
+  return {
+    ...empty,
+    statusReason: "Company holidays",
+    statusUntil: "2027-01-06",
+    statusChangedBy: "Jonas Keller",
+    statusChangedAt: "2026-11-02T08:00:00Z",
+    role: "Creditor",
+    businessPartnerNo: "NW-88213",
+    segmentation: "B",
+    internalNote: "Only scaffolding orders.",
+    erpSyncStatus: "not-connected",
+    additionalFields: [{ label: "Framework category", value: "B - regional", maintainedBy: "Principal" }],
+    groupCompanies: [
+      { name: "Nordwohn AG", erpSystem: "SAP S/4HANA", role: "Creditor", creditorNo: "NW-88213", debtorNo: null, status: "Inactive", statusReason: "Company holidays until 2027-01-06", statusReasonCategory: null, since: "2026-12-21" },
+    ],
+  };
+}
+
+/** Internal notes for the no-Supabase fallback; mirrors 2026-12-03_supplier_notes.sql. */
+const SUPPLIER_NOTES: SupplierNote[] = [
+  {
+    id: "note-bauparts-uh-1",
+    relationId: "rel:principal_urban_habitat:bauparts",
+    authorUserId: "u-sabine-mueller",
+    authorName: "Sabine Müller",
+    body: "Preferred partner for scaffolding in the Munich area. Framework renewal in negotiation.",
+    pinned: true,
+    attachments: [],
+    createdAt: "2026-10-15T08:00:00Z",
+    updatedAt: "2026-10-15T08:00:00Z",
+  },
+  {
+    id: "note-bauparts-uh-2",
+    relationId: "rel:principal_urban_habitat:bauparts",
+    authorUserId: null,
+    authorName: "Lukas Hoffmann",
+    body: "Duplicate business partner 4711-0091 was merged with this record.",
+    pinned: false,
+    attachments: [],
+    createdAt: "2026-09-12T12:30:00Z",
+    updatedAt: "2026-09-12T12:30:00Z",
+  },
+  {
+    id: "note-bauparts-nw-1",
+    relationId: "rel:principal_nordwohn:bauparts",
+    authorUserId: null,
+    authorName: "Jonas Keller",
+    body: "Only scaffolding orders.",
+    pinned: true,
+    attachments: [],
+    createdAt: "2026-11-02T08:15:00Z",
+    updatedAt: "2026-11-02T08:15:00Z",
+  },
+  {
+    id: "note-bauparts-uh-audit",
+    relationId: "rel:principal_urban_habitat:bauparts",
+    authorUserId: "u-sabine-mueller",
+    authorName: "Sabine Müller",
+    body: "Q2 audit done on site in München. Report attached.",
+    pinned: false,
+    attachments: [{ name: "Audit_Q2-2026.pdf", fileUrl: "/samples/sample-document.pdf" }],
+    createdAt: "2026-06-30T14:00:00Z",
+    updatedAt: "2026-06-30T14:00:00Z",
+  },
+];
+
+export const supplierNotesSeed = (relationId: string): SupplierNote[] =>
+  SUPPLIER_NOTES.filter((n) => n.relationId === relationId);
