@@ -1,18 +1,17 @@
-import { Fragment, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronRight, FileText, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertBanner } from "@/components/yarowa/alert-banner";
-import { activityRowId, contractRowId, docRowId } from "./ticket-row-id";
+import { contractRowId, docRowId } from "./ticket-row-id";
 import { missingReviewId } from "./review-documents";
 import { cn } from "@/lib/utils";
 import { FactList, type Fact } from "@/components/yarowa/fact-list";
 import { useI18n } from "@/lib/i18n-context";
 import { docStatusMeta } from "@/lib/document-status";
-import { formatProfileDate, translateActivityAction } from "@/lib/profile-i18n";
-import { activityDateLabel } from "@/lib/date-phrases";
+import { formatProfileDate } from "@/lib/profile-i18n";
 import {
   CONTRACT_DAYS_WARN,
   bankApproval,
@@ -23,8 +22,6 @@ import {
 } from "@/lib/supplier-profile";
 import { PRINCIPAL_SHORT } from "@/lib/principal";
 import type {
-  ActivityEntry,
-  ActivityKind,
   AssociateService,
   BankAccount,
   Contract,
@@ -65,12 +62,6 @@ function openableRow(id: string, onOpen: () => void, selected: boolean, classNam
 
 const Chevron = () => <ChevronRight size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
 
-/** What an activity entry links to, if anything — decided by the screen. */
-export interface ActivityLink {
-  open: () => void;
-  selected: boolean;
-}
-
 function Section({ title, action, className, children }: { title: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) {
   return (
     <Card className={className}>
@@ -85,43 +76,6 @@ function Section({ title, action, className, children }: { title: ReactNode; act
 
 function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">{children}</div>;
-}
-
-export function ActivityList({
-  entries,
-  linkOf,
-}: {
-  entries: ActivityEntry[];
-  /** The object an entry is about; entries without one are plain text. */
-  linkOf?: (entry: ActivityEntry) => ActivityLink | null;
-}) {
-  const { t } = useI18n();
-  if (entries.length === 0) return <Empty>{t("No activity yet.")}</Empty>;
-  return (
-    <div className="-mx-6 divide-y divide-border">
-      {entries.map((e) => {
-        const link = linkOf?.(e) ?? null;
-        const body = (
-          <div className="min-w-0 flex-1">
-            <Text>{translateActivityAction(e.action, t)}</Text>
-            <Text variant="small">
-              {[activityDateLabel(e.occurredAt, t), e.actor, e.detail].filter(Boolean).join(" · ")}
-            </Text>
-          </div>
-        );
-        return link ? (
-          <div key={e.id} {...openableRow(activityRowId(e.id), link.open, link.selected, "flex items-center gap-3 px-6 py-2.5")}>
-            {body}
-            <Chevron />
-          </div>
-        ) : (
-          <div key={e.id} className="flex px-6 py-2.5">
-            {body}
-          </div>
-        );
-      })}
-    </div>
-  );
 }
 
 const CONTRACT_TONE: Record<Contract["status"], "success" | "warning" | "danger" | "neutral"> = {
@@ -574,46 +528,5 @@ export function ContractsTab({
         )}
       </Section>
     </div>
-  );
-}
-
-/* Activity -------------------------------------------------------------------- */
-
-const FILTERS: [ActivityKind | "all", string][] = [
-  ["all", "All"],
-  ["status", "Status"],
-  ["document", "Documents"],
-  ["data", "Data changes"],
-];
-
-export function ActivityTab({
-  entries,
-  linkOf,
-}: {
-  entries: ActivityEntry[];
-  linkOf: (entry: ActivityEntry) => ActivityLink | null;
-}) {
-  const { t } = useI18n();
-  const [filter, setFilter] = useState<ActivityKind | "all">("all");
-  const shown = entries.filter((e) => filter === "all" || e.kind === filter);
-  return (
-    <Card>
-      <CardContent>
-        <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label={t("Filter activity")}>
-          {FILTERS.map(([key, label]) => (
-            <Button
-              key={key}
-              size="sm"
-              variant={filter === key ? "default" : "outline"}
-              aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
-            >
-              {t(label)}
-            </Button>
-          ))}
-        </div>
-        <ActivityList entries={shown} linkOf={linkOf} />
-      </CardContent>
-    </Card>
   );
 }

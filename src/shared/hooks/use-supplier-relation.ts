@@ -90,7 +90,7 @@ export function useSupplierRelation(supplierId: string) {
 
   /** Block with a mandatory reason. Not offered for a prospect. */
   const block = useCallback(
-    (reason: string) => changeStatus("Blocked", reason, null, { action: "Supplier blocked", tone: "danger" }),
+    (reason: string) => changeStatus("Blocked", reason, null, { action: "Supplier blocked", tone: "critical" }),
     [changeStatus]
   );
 
@@ -109,7 +109,7 @@ export function useSupplierRelation(supplierId: string) {
   /** Inactive until an ISO date (yyyy-mm-dd); after it the profile reads as active again. */
   const setInactive = useCallback(
     (until: string, reason: string) =>
-      changeStatus("Inactive", reason, until, { action: `Set inactive until ${until}`, tone: "neutral" }),
+      changeStatus("Inactive", reason, until, { action: `Set inactive until ${until}`, tone: "warning" }),
     [changeStatus]
   );
 
@@ -131,7 +131,7 @@ export function useSupplierRelation(supplierId: string) {
       await log({
         action: status === "Blocked" ? `Blocked for ${company}` : `Unblocked for ${company}`,
         detail: reason.trim(),
-        tone: status === "Blocked" ? "danger" : "success",
+        tone: status === "Blocked" ? "critical" : "success",
         kind: "status",
       });
     },
@@ -164,7 +164,7 @@ export function useSupplierRelation(supplierId: string) {
       await log({
         action: "Classification updated",
         detail: changed.map((k) => `${labels[k]}: ${show(relation[k])} → ${show(patch[k])}`).join(" · "),
-        tone: "neutral",
+        tone: "medium",
         kind: "data",
       });
     },
@@ -181,7 +181,7 @@ export function useSupplierRelation(supplierId: string) {
       await log({
         action: owner ? `Owner set to ${owner.name}` : "Owner removed",
         detail: null,
-        tone: "neutral",
+        tone: "medium",
         kind: "data",
       });
     },
@@ -194,7 +194,7 @@ export function useSupplierRelation(supplierId: string) {
       log({
         action: "Data update requested",
         detail: [sections.join(", "), message.trim()].filter(Boolean).join(" · "),
-        tone: "neutral",
+        tone: "medium",
         kind: "data",
       }),
     [log]

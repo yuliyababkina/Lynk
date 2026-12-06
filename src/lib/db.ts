@@ -33,6 +33,7 @@ import type {
   SupplierRelation,
   GroupCompany,
   SupplierNote,
+  NoteAttachment,
   ErpSyncStatus,
 } from "../types";
 
@@ -388,7 +389,7 @@ export interface SupplierActivityRow {
   actor: string;
   action: string;
   detail: string | null;
-  tone: ActivityTone | null;
+  tone: string | null;
   principal_id?: string | null;
   kind?: ActivityKind | null;
 }
@@ -489,6 +490,15 @@ export function mapPortalRelation(row: PortalSupplierRelationRow): PortalSupplie
   };
 }
 
+const ACTIVITY_TONES: ActivityTone[] = ["critical", "warning", "success", "medium", "low"];
+
+/** Reads a stored tone; the pre-LYNK-114 values (danger, neutral) map onto the token set. */
+export function toActivityTone(tone: string | null | undefined): ActivityTone {
+  if (tone === "danger") return "critical";
+  if (tone && (ACTIVITY_TONES as string[]).includes(tone)) return tone as ActivityTone;
+  return "low";
+}
+
 export function mapSupplierActivity(row: SupplierActivityRow): ActivityEntry {
   return {
     id: String(row.id),
@@ -497,7 +507,7 @@ export function mapSupplierActivity(row: SupplierActivityRow): ActivityEntry {
     actor: row.actor,
     action: row.action,
     detail: row.detail,
-    tone: row.tone ?? "neutral",
+    tone: toActivityTone(row.tone),
     principalId: row.principal_id ?? null,
     kind: row.kind ?? null,
   };
@@ -605,7 +615,7 @@ export async function fetchSupplierRelationDb(
 
 /* Notes ---------------------------------------------------------------------- */
 
-const NOTE_COLUMNS = "id, relation_id, author_user_id, author_name, body, pinned, created_at, updated_at";
+const NOTE_COLUMNS = "id, relation_id, author_user_id, author_name, body, pinned, attachments, created_at, updated_at";
 
 interface SupplierNoteRow {
   id: string;
@@ -614,6 +624,7 @@ interface SupplierNoteRow {
   author_name: string;
   body: string;
   pinned: boolean;
+  attachments: { name?: string; file_url?: string }[] | null;
   created_at: string;
   updated_at: string;
 }
@@ -625,6 +636,7 @@ export const mapSupplierNote = (row: SupplierNoteRow): SupplierNote => ({
   authorName: row.author_name,
   body: row.body,
   pinned: row.pinned,
+  attachments: (row.attachments ?? []).map((a) => ({ name: a.name ?? "", fileUrl: a.file_url ?? "" })),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -643,6 +655,59 @@ export async function fetchSupplierNotesDb(relationId: string): Promise<Supplier
     return staticData.supplierNotesSeed(relationId);
   }
   return (data as SupplierNoteRow[]).map(mapSupplierNote);
+}
+
+const noteAttachmentsJson = (attachments: NoteAttachment[]) =>
+  attachments.map((a) => ({ name: a.name, file_url: a.fileUrl }));
+
+/** Adds an internal note. Returns the note as stored (or as it would be, without Supabase). */
+export async function insertSupplierNoteDb(
+  note: Pick<SupplierNote, "relationId" | "authorUserId" | "authorName" | "body" | "pinned" | "attachments">
+): Promise<SupplierNote> {
+  const now = new Date().toISOString();
+  const local: SupplierNote = { ...note, id: `local-note-${Date.now()}`, createdAt: now, updatedAt: now };
+  if (!isSupabaseConfigured) return local;
+  const { data, error } = await supabase
+    .from("supplier_notes")
+    .insert({
+      relation_id: note.relationId,
+      author_user_id: note.authorUserId,
+      author_name: note.authorName,
+      body: note.body,
+      pinned: note.pinned,
+      attachments: noteAttachmentsJson(note.attachments),
+    })
+    .select(NOTE_COLUMNS)
+    .single();
+  if (error) throw new Error(error.message);
+  return mapSupplierNote(data as SupplierNoteRow);
+}
+
+/** Edits a note's text or pin. */
+export async function updateSupplierNoteDb(id: string, patch: Partial<Pick<SupplierNote, "body" | "pinned">>) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from("supplier_notes")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+/** Soft delete: the row stays for the audit trail, the timeline leaves it out. */
+export async function deleteSupplierNoteDb(id: string) {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.from("supplier_notes").update({ deleted_at: new Date().toISOString() }).eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+/** Uploads a file for a note. Internal: stored under notes/, never listed in the portal. */
+export async function uploadNoteAttachmentDb(relationId: string, file: File): Promise<NoteAttachment> {
+  if (!isSupabaseConfigured) return { name: file.name, fileUrl: URL.createObjectURL(file) };
+  const safe = file.name.replace(/[^A-Za-z0-9._-]+/g, "_");
+  const path = `notes/${relationId.replace(/[^A-Za-z0-9_-]+/g, "_")}/${Date.now()}-${safe}`;
+  const { error } = await supabase.storage.from(DOCUMENTS_BUCKET).upload(path, file, { contentType: file.type || undefined });
+  if (error) throw new Error(`Upload failed: ${error.message}`);
+  return { name: file.name, fileUrl: supabase.storage.from(DOCUMENTS_BUCKET).getPublicUrl(path).data.publicUrl };
 }
 
 /** A relation's group companies, written back whole (status per company). */

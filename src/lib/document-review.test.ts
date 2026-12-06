@@ -98,7 +98,7 @@ describe("decide", () => {
     expect(out.patch.checkResult).toBe("Rejected: Forged or manipulated");
     // A reject clears a pending first approval.
     expect(out.patch.firstApprovedBy).toBeUndefined();
-    expect(out.activity.tone).toBe("danger");
+    expect(out.activity.tone).toBe("critical");
   });
 
   it("needs a reason to request an update or reject", () => {

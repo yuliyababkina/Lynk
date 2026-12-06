@@ -117,7 +117,7 @@ describe("static mirror", () => {
 });
 
 describe("mapSupplierActivity", () => {
-  it("stringifies the bigint id and defaults a missing tone to neutral", () => {
+  it("stringifies the bigint id and defaults a missing tone to low", () => {
     const e = mapSupplierActivity({
       id: 42,
       supplier_id: "bauparts",
@@ -128,6 +128,6 @@ describe("mapSupplierActivity", () => {
       tone: null,
     });
     expect(e.id).toBe("42");
-    expect(e.tone).toBe("neutral");
+    expect(e.tone).toBe("low");
   });
 });

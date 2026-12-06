@@ -26,14 +26,8 @@ import { OpenTasks } from "./supplier-profile/profile-open-tasks";
 import { InternalSections } from "./supplier-profile/profile-internal";
 import { PRINCIPAL_SHORT } from "@/lib/principal";
 import { ProfileDialog, type ProfileDialogKind } from "./supplier-profile/profile-dialogs";
-import {
-  ActivityTab,
-  CompanyTab,
-  ComplianceTab,
-  ContractsTab,
-  ServicesTab,
-  type ActivityLink,
-} from "./supplier-profile/profile-tabs";
+import { CompanyTab, ComplianceTab, ContractsTab, ServicesTab } from "./supplier-profile/profile-tabs";
+import { ActivityTab, type ActivityLink } from "./supplier-profile/profile-activity";
 import { activityRowId, docRowId, ticketRowId } from "./supplier-profile/ticket-row-id";
 
 // Lazy — pulls the heavy pdfjs-dist bundle (+ worker) into its own chunk that is
@@ -101,7 +95,7 @@ export function SupplierProfile({
     assignOwner,
     requestDataUpdate,
   } = useSupplierRelation(supplierId);
-  const { notes } = useSupplierNotes(relation?.id);
+  const { notes, addNote, editNote, setPinned, deleteNote } = useSupplierNotes(relation?.id, supplierId);
   const [tab, setTab] = useState("company");
   const [branchId, setBranchId] = useState<string | undefined>(undefined);
   const [dialog, setDialog] = useState<{ kind: ProfileDialogKind; company?: string } | null>(null);
@@ -182,13 +176,13 @@ export function SupplierProfile({
     const rowId = activityRowId(entry.id);
     const contract = supplierContracts.find((c) => c.ref && text.includes(c.ref.toLowerCase()));
     if (contract) {
-      return { open: () => openContract(contract), selected: false };
+      return { kind: "contract", open: () => openContract(contract) };
     }
     const doc = supplierDocs.find((d) => {
       const name = d.documentName.toLowerCase();
       return text.includes(name) || text.includes(name.replace(/ (certificate|declaration)$/, ""));
     });
-    if (doc) return { open: () => openDoc(doc, rowId), selected: doc.id === review?.id && review?.from === rowId };
+    if (doc) return { kind: "document", open: () => openDoc(doc, rowId) };
     return null;
   };
 
@@ -311,7 +305,14 @@ export function SupplierProfile({
           />
         </TabsContent>
         <TabsContent value="activity">
-          <ActivityTab entries={activity} linkOf={activityLink} />
+          <ActivityTab
+            entries={activity}
+            notes={notes}
+            currentUserId={currentUser.id}
+            principal={PRINCIPAL_SHORT}
+            linkOf={activityLink}
+            actions={{ addNote, editNote, setPinned, deleteNote }}
+          />
         </TabsContent>
       </Tabs>
 

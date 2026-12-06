@@ -169,7 +169,7 @@ export function decide(
           checkResult: `Rejected: ${decision.reason}`,
           ...cleared,
         },
-        activity: { action: `Document rejected: ${name}`, detail: decision.reason, tone: "danger", kind: "document" },
+        activity: { action: `Document rejected: ${name}`, detail: decision.reason, tone: "critical", kind: "document" },
         message: "{doc} rejected.",
         completesDataChange: false,
       };

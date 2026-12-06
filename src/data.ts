@@ -290,14 +290,14 @@ export function supplierActivitySeed(now = new Date()): ActivityEntry[] {
   });
   return [
     entry(1, at(0, 9, 14), "Laura Heinz", "IBAN change request submitted by supplier", "New payout account Commerzbank from 2026-12-01", "warning", "data"),
-    entry(2, at(1, 15, 30), "Sabine Müller", "Manual compliance reminder sent", "Trade Licence", "neutral", "document"),
-    entry(9, "2026-09-14T09:00:00Z", "Lukas Hoffmann", "Supplier blocked for Urban Habitat Hotels GmbH", "Quality issues (ticket QM-2291)", "danger", "status"),
-    entry(3, "2026-06-01T06:00:00Z", "System", "30-day auto-notification sent for ISO 9001", null, "danger", "document"),
-    entry(4, "2026-05-15T06:00:00Z", "System", "Public Liability Insurance expired — supplier blocked", "Automatic block (missing document)", "danger", "status"),
+    entry(2, at(1, 15, 30), "Sabine Müller", "Manual compliance reminder sent", "Trade Licence", "warning", "document"),
+    entry(9, "2026-09-14T09:00:00Z", "Lukas Hoffmann", "Supplier blocked for Urban Habitat Hotels GmbH", "Quality issues (ticket QM-2291)", "critical", "status"),
+    entry(3, "2026-06-01T06:00:00Z", "System", "30-day auto-notification sent for ISO 9001", null, "warning", "document"),
+    entry(4, "2026-05-15T06:00:00Z", "System", "Public Liability Insurance expired — supplier blocked", "Automatic block (missing document)", "critical", "status"),
     entry(5, "2026-03-10T10:20:00Z", "Laura Heinz", "Compliance resolved — insurance uploaded", "Automatic unblock", "success", "status"),
     entry(6, "2026-02-18T07:00:00Z", "System", "Compliance flag raised on Framework Contract", null, "warning", "document"),
-    entry(7, "2026-01-03T07:00:00Z", "System", "Contract renewal reminder triggered", "FWK-2024-0047", "neutral", "document"),
-    entry(8, "2025-12-15T09:00:00Z", "Sabine Müller", "Profile last updated — annual review", null, "neutral", "data"),
+    entry(7, "2026-01-03T07:00:00Z", "System", "Contract renewal reminder triggered", "FWK-2024-0047", "warning", "document"),
+    entry(8, "2025-12-15T09:00:00Z", "Sabine Müller", "Profile last updated — annual review", null, "medium", "data"),
   ];
 }
 
@@ -583,6 +583,7 @@ const SUPPLIER_NOTES: SupplierNote[] = [
     authorName: "Sabine Müller",
     body: "Preferred partner for scaffolding in the Munich area. Framework renewal in negotiation.",
     pinned: true,
+    attachments: [],
     createdAt: "2026-10-15T08:00:00Z",
     updatedAt: "2026-10-15T08:00:00Z",
   },
@@ -593,6 +594,7 @@ const SUPPLIER_NOTES: SupplierNote[] = [
     authorName: "Lukas Hoffmann",
     body: "Duplicate business partner 4711-0091 was merged with this record.",
     pinned: false,
+    attachments: [],
     createdAt: "2026-09-12T12:30:00Z",
     updatedAt: "2026-09-12T12:30:00Z",
   },
@@ -603,8 +605,20 @@ const SUPPLIER_NOTES: SupplierNote[] = [
     authorName: "Jonas Keller",
     body: "Only scaffolding orders.",
     pinned: true,
+    attachments: [],
     createdAt: "2026-11-02T08:15:00Z",
     updatedAt: "2026-11-02T08:15:00Z",
+  },
+  {
+    id: "note-bauparts-uh-audit",
+    relationId: "rel:principal_urban_habitat:bauparts",
+    authorUserId: "u-sabine-mueller",
+    authorName: "Sabine Müller",
+    body: "Q2 audit done on site in München. Report attached.",
+    pinned: false,
+    attachments: [{ name: "Audit_Q2-2026.pdf", fileUrl: "/samples/sample-document.pdf" }],
+    createdAt: "2026-06-30T14:00:00Z",
+    updatedAt: "2026-06-30T14:00:00Z",
   },
 ];
 

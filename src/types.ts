@@ -507,6 +507,12 @@ export interface AdditionalField {
  * An internal note on one relation (`supplier_notes`). Principal-internal: the
  * supplier portal never selects it.
  */
+/** A file on an internal note, e.g. an audit report. */
+export interface NoteAttachment {
+  name: string;
+  fileUrl: string;
+}
+
 export interface SupplierNote {
   id: string;
   relationId: string;
@@ -516,6 +522,7 @@ export interface SupplierNote {
   authorName: string;
   body: string;
   pinned: boolean;
+  attachments: NoteAttachment[];
   /** ISO timestamps. */
   createdAt: string;
   updatedAt: string;
@@ -523,9 +530,10 @@ export interface SupplierNote {
 
 /* Supplier activity --------------------------------------------------------- */
 
-export type ActivityTone = "warning" | "success" | "danger" | "neutral";
+/** Status token set; the timeline dot colour is read from it, never from the text. */
+export type ActivityTone = "critical" | "warning" | "success" | "medium" | "low";
 /** What an activity entry is about — the Activity tab filters on it. */
-export type ActivityKind = "status" | "document" | "data";
+export type ActivityKind = "status" | "document" | "data" | "system";
 
 /** One `activity_log` row that belongs to a supplier's history. */
 export interface ActivityEntry {
