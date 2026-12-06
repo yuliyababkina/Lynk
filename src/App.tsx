@@ -526,8 +526,7 @@ export default function App({ embedded = false }: AppProps = {}) {
                 onSelectTicket={selectTicket}
                 activeTicketId={activeTicket?.id}
                 onResolveTicket={resolveTicket}
-                activeContractId={activeTicket?.source === "contracts" ? activeTicket.targetId : undefined}
-                onSelectContract={(c: Contract) => selectTicket(ticketForContract(c))}
+                onSelectContract={(c: Contract) => navigate("contracts", c.id)}
                 onOpenChat={openSupplierChat}
               />
             )}

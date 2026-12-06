@@ -1,4 +1,5 @@
 import { STANDARD_DOCUMENT_TYPES } from "./onboarding-documents";
+import { daysBetween } from "./date-phrases";
 import type { PanelAction, PanelActionId } from "./ticket-panel";
 import type {
   AssociateService,
@@ -309,3 +310,18 @@ export function contactsByArea<T extends { area: string | null; primary: boolean
   }
   return [...groups.entries()].map(([area, list]) => [area, [...list].sort((a, b) => Number(b.primary) - Number(a.primary))]);
 }
+
+/** Contracts tab: days left show in red from this many days down. */
+export const CONTRACT_DAYS_WARN = 30;
+
+/**
+ * Days until a contract ends, counted from `today` (display date). Negative
+ * once it has ended; null when the end date can't be read.
+ */
+export function contractDaysLeft(c: Pick<Contract, "endDate">, today: string): number | null {
+  return c.endDate ? daysBetween(today, c.endDate) : null;
+}
+
+/** Badge on the Contracts tab: contracts that need attention, i.e. are not Active. */
+export const contractsNotActive = (contracts: Pick<Contract, "status">[]) =>
+  contracts.filter((c) => c.status !== "Active").length;

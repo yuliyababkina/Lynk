@@ -2,9 +2,10 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLynkData } from "../lib/lynk-data-context";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TabsTriggerWithCount } from "@/components/yarowa/tabs-trigger-with-count";
-import { relationshipId } from "@/lib/db";
+import { relationshipId, todayDisplayDate } from "@/lib/db";
 import { useI18n } from "@/lib/i18n-context";
 import {
+  contractsNotActive,
   orderability,
   pinnedNotes,
   profileIssues,
@@ -33,7 +34,7 @@ import {
   ServicesTab,
   type ActivityLink,
 } from "./supplier-profile/profile-tabs";
-import { activityRowId, contractRowId, docRowId, ticketRowId } from "./supplier-profile/ticket-row-id";
+import { activityRowId, docRowId, ticketRowId } from "./supplier-profile/ticket-row-id";
 
 // Lazy — pulls the heavy pdfjs-dist bundle (+ worker) into its own chunk that is
 // only fetched when a user actually opens the PDF viewer.
@@ -54,7 +55,6 @@ export function SupplierProfile({
   onSelectTicket,
   activeTicketId,
   onResolveTicket,
-  activeContractId,
   onSelectContract,
   onOpenChat,
 }: {
@@ -66,9 +66,7 @@ export function SupplierProfile({
   activeTicketId?: string;
   /** Resolves a ticket the way the panel does (toast with undo). */
   onResolveTicket: (ticket: Ticket, action: string) => void;
-  /** The contract whose ticket is open in the panel, if any. */
-  activeContractId?: string;
-  /** Opens a contract in the ticket panel beside the profile. */
+  /** Opens a contract in Contract Management, where Renew and Terminate live. */
   onSelectContract: (contract: Contract) => void;
   /** Opens the shell's chat dock on this supplier's conversation. */
   onOpenChat: (
@@ -132,10 +130,8 @@ export function SupplierProfile({
   };
   // Documents open the full-screen review in place, wherever they are linked from.
   const openDoc = (doc: SupplierDoc, from = docRowId(doc.id)) => setReview({ id: doc.id, from });
-  const openContract = (contract: Contract, from = contractRowId(contract.id)) => {
-    setOpenerId(from);
-    onSelectContract(contract);
-  };
+  // A contract opens in Contract Management; the profile has no contract screen of its own.
+  const openContract = (contract: Contract) => onSelectContract(contract);
 
   async function ticketAction(ticket: Ticket) {
     const action = primaryActionOf(ticket);
@@ -186,7 +182,7 @@ export function SupplierProfile({
     const rowId = activityRowId(entry.id);
     const contract = supplierContracts.find((c) => c.ref && text.includes(c.ref.toLowerCase()));
     if (contract) {
-      return { open: () => openContract(contract, rowId), selected: contract.id === activeContractId && openerId === rowId };
+      return { open: () => openContract(contract), selected: false };
     }
     const doc = supplierDocs.find((d) => {
       const name = d.documentName.toLowerCase();
@@ -196,7 +192,7 @@ export function SupplierProfile({
     return null;
   };
 
-  const contractsNotActive = supplierContracts.filter((c) => c.status !== "Active").length;
+  const contractBadge = contractsNotActive(supplierContracts);
   const problemDocs = warnings.needsReviewCount;
   const company = dialog?.company;
   const issues = profileIssues(warnings, relation?.stage === "prospect");
@@ -260,8 +256,8 @@ export function SupplierProfile({
           ) : (
             <TabsTrigger value="compliance">{t("Compliance")}</TabsTrigger>
           )}
-          {contractsNotActive > 0 ? (
-            <TabsTriggerWithCount value="contracts" count={contractsNotActive}>
+          {contractBadge > 0 ? (
+            <TabsTriggerWithCount value="contracts" count={contractBadge}>
               {t("Contracts")}
             </TabsTriggerWithCount>
           ) : (
@@ -292,7 +288,11 @@ export function SupplierProfile({
           />
         </TabsContent>
         <TabsContent value="services">
-          <ServicesTab services={servicesForPrincipal(associate?.services ?? null, PRINCIPAL_ID)} regions={associate?.regions ?? null} />
+          <ServicesTab
+            services={servicesForPrincipal(associate?.services ?? null, PRINCIPAL_ID)}
+            regions={associate?.regions ?? null}
+            onOpenContracts={() => setTab("contracts")}
+          />
         </TabsContent>
         <TabsContent value="compliance">
           <ComplianceTab
@@ -306,8 +306,8 @@ export function SupplierProfile({
           <ContractsTab
             contracts={supplierContracts}
             prospect={relation?.stage === "prospect"}
-            activeContractId={activeContractId}
-            onOpenContract={(c) => openContract(c)}
+            today={todayDisplayDate()}
+            onOpenContract={openContract}
           />
         </TabsContent>
         <TabsContent value="activity">

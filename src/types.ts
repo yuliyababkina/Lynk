@@ -202,6 +202,12 @@ export interface Contract {
   status: ContractStatus;
   /** When the renewal contract went out for signature (display date). */
   renewalSentAt?: string;
+  /** What the contract covers, e.g. "Scaffolding and site safety Bavaria". */
+  title?: string;
+  /** First day of validity (display date, like endDate). */
+  startDate?: string;
+  /** The signed PDF's file name. */
+  fileName?: string;
 }
 
 export interface DataGovernanceRequest {

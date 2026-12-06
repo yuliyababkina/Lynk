@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  CONTRACT_DAYS_WARN,
+  contractDaysLeft,
+  contractsNotActive,
   bankApproval,
   canBlock,
   contactPicks,
@@ -315,5 +318,21 @@ describe("runsFromRow", () => {
     expect(runsFromRow({ id: "onb-accept" })).toBe(false);
     expect(runsFromRow({ id: "dgr-final", disabled: true })).toBe(false);
     expect(runsFromRow(null)).toBe(false);
+  });
+});
+
+describe("contracts tab", () => {
+  it("counts days left from today, negative once ended", () => {
+    expect(contractDaysLeft({ endDate: "18 Dec 2026" }, "06 Dec 2026")).toBe(12);
+    expect(contractDaysLeft({ endDate: "30 Jun 2026" }, "06 Dec 2026")).toBeLessThan(0);
+    expect(contractDaysLeft({ endDate: "" }, "06 Dec 2026")).toBeNull();
+  });
+  it("warns below 30 days", () => {
+    expect(CONTRACT_DAYS_WARN).toBe(30);
+  });
+  it("badges contracts that are not Active", () => {
+    const c = (status: Contract["status"]) => ({ status });
+    expect(contractsNotActive([c("Active"), c("Renewal Urgent"), c("Expiring Soon")])).toBe(2);
+    expect(contractsNotActive([c("Active")])).toBe(0);
   });
 });

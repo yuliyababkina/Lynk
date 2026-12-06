@@ -204,7 +204,9 @@ create table if not exists contracts (
   time_left_label text,
   status text not null,
   renewal_sent_at text,                                 -- display date; set when a renewal contract goes out
-  file_name text                                        -- the signed PDF, shown on the contract row
+  file_name text,                                       -- the signed PDF, shown on the contract row
+  title text,                                           -- what the contract covers
+  start_date text                                       -- display date, first day of validity
 );
 
 -- ── Master data governance (four-eyes approval) ─────────────────────────────

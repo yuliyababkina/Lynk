@@ -968,3 +968,10 @@ on conflict (id) do update set attachments = excluded.attachments;
 
 -- == Framework contract PDF ==================================================
 update contracts set file_name = 'Framework_FWK-2024-0047.pdf' where ref = 'FWK-2024-0047';
+
+-- == LYNK-114: Contracts tab (2026-12-06_contracts_profile.sql) ==============
+update contracts set
+  title = 'Scaffolding and site safety Bavaria',
+  start_date = '01 Jul 2024',
+  end_date = '18 Dec 2026'
+ where ref = 'FWK-2024-0047';

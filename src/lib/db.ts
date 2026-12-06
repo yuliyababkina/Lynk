@@ -189,6 +189,9 @@ function mapContract(row: any): Contract {
     timeLeftLabel: row.time_left_label,
     status: row.status,
     renewalSentAt: row.renewal_sent_at ?? undefined,
+    title: row.title ?? undefined,
+    startDate: row.start_date ?? undefined,
+    fileName: row.file_name ?? undefined,
   };
 }
 

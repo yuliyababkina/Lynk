@@ -13,7 +13,14 @@ import { useI18n } from "@/lib/i18n-context";
 import { docStatusMeta } from "@/lib/document-status";
 import { formatProfileDate, translateActivityAction } from "@/lib/profile-i18n";
 import { activityDateLabel } from "@/lib/date-phrases";
-import { bankApproval, contactsByArea, isValidToday, type InheritableField } from "@/lib/supplier-profile";
+import {
+  CONTRACT_DAYS_WARN,
+  bankApproval,
+  contactsByArea,
+  contractDaysLeft,
+  isValidToday,
+  type InheritableField,
+} from "@/lib/supplier-profile";
 import { PRINCIPAL_SHORT } from "@/lib/principal";
 import type {
   ActivityEntry,
@@ -348,7 +355,19 @@ export function CompanyTab({
 
 /* Services -------------------------------------------------------------------- */
 
-export function ServicesTab({ services, regions }: { services: AssociateService[]; regions: SupplierAssociate["regions"] }) {
+/** Pricing that a contract sets ("As per contract", "As per contract (SPA ...)"). */
+const isPerContract = (pricing: string) => pricing.startsWith("As per contract");
+
+export function ServicesTab({
+  services,
+  regions,
+  onOpenContracts,
+}: {
+  services: AssociateService[];
+  regions: SupplierAssociate["regions"];
+  /** "As per contract" pricing links to the Contracts tab. */
+  onOpenContracts: () => void;
+}) {
   const { t } = useI18n();
   const regionLines = (regions ?? []).map((r) => [r.state, r.district, r.zipCodes].filter(Boolean).join(" · "));
   return (
@@ -372,7 +391,17 @@ export function ServicesTab({ services, regions }: { services: AssociateService[
                 <TableRow key={`${s.service}-${i}`}>
                   <TableCell>{s.category ? t(s.category) : "—"}</TableCell>
                   <TableCell>{t(s.service)}</TableCell>
-                  <TableCell>{s.pricingType ? t(s.pricingType) : "—"}</TableCell>
+                  <TableCell className="whitespace-normal">
+                    {s.pricingType && isPerContract(s.pricingType) ? (
+                      <Button variant="link" size="xs" className="h-auto p-0 whitespace-normal" onClick={onOpenContracts}>
+                        {t(s.pricingType)}
+                      </Button>
+                    ) : s.pricingType ? (
+                      t(s.pricingType)
+                    ) : (
+                      "—"
+                    )}
+                  </TableCell>
                   <TableCell>{s.price != null ? `${s.price} €${s.unit ? ` / ${t(s.unit)}` : ""}` : "—"}</TableCell>
                   <TableCell>{s.available ? t("Yes") : t("No")}</TableCell>
                 </TableRow>
@@ -483,18 +512,20 @@ export function ComplianceTab({
 export function ContractsTab({
   contracts,
   prospect,
-  activeContractId,
+  today,
   onOpenContract,
 }: {
   contracts: Contract[];
   prospect: boolean;
-  activeContractId: string | undefined;
+  /** Display date the days left count from. */
+  today: string;
+  /** Opens the contract in Contract Management, where Renew and Terminate live. */
   onOpenContract: (c: Contract) => void;
 }) {
   const { t } = useI18n();
   return (
     <div className="grid gap-4">
-      <Section title={t("Contracts & single price agreements")}>
+      <Section title={t("Contracts & single price agreements · {count}", { count: contracts.length })}>
         {contracts.length === 0 ? (
           <Empty>{prospect ? t("No contracts yet. Contracts are sent after approval.") : t("No contracts yet.")}</Empty>
         ) : (
@@ -503,25 +534,41 @@ export function ContractsTab({
               <TableRow>
                 <TableHead>{t("Number")}</TableHead>
                 <TableHead>{t("Type")}</TableHead>
-                <TableHead>{t("Valid until")}</TableHead>
+                <TableHead>{t("Title")}</TableHead>
+                <TableHead>{t("Valid")}</TableHead>
+                <TableHead>{t("Days left")}</TableHead>
                 <TableHead>{t("Status")}</TableHead>
                 <TableHead className="w-8" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {contracts.map((c) => (
-                <TableRow key={c.id} {...openableRow(contractRowId(c.id), () => onOpenContract(c), c.id === activeContractId)}>
-                  <TableCell>{c.ref}</TableCell>
-                  <TableCell>{t(c.type)}</TableCell>
-                  <TableCell>{c.endDate}</TableCell>
-                  <TableCell>
-                    <Badge variant={CONTRACT_TONE[c.status]}>{t(c.status)}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Chevron />
-                  </TableCell>
-                </TableRow>
-              ))}
+              {contracts.map((c) => {
+                const days = contractDaysLeft(c, today);
+                return (
+                  <TableRow key={c.id} {...openableRow(contractRowId(c.id), () => onOpenContract(c), false)}>
+                    <TableCell className="whitespace-normal">
+                      {c.ref}
+                      {c.fileName && (
+                        <Text as="span" variant="small" className="flex items-center gap-1">
+                          <FileText size={12} aria-hidden="true" /> {c.fileName}
+                        </Text>
+                      )}
+                    </TableCell>
+                    <TableCell>{t(c.type)}</TableCell>
+                    <TableCell className="whitespace-normal">{c.title ?? "—"}</TableCell>
+                    <TableCell>{c.startDate ? `${c.startDate} – ${c.endDate}` : c.endDate || "—"}</TableCell>
+                    <TableCell className={cn(days !== null && days < CONTRACT_DAYS_WARN && "text-destructive")}>
+                      {days === null ? "—" : days < 0 ? t("Expired") : days}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={CONTRACT_TONE[c.status]}>{t(c.status)}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Chevron />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}
