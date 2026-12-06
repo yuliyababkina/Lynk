@@ -1,8 +1,9 @@
 import type { Supplier, Ticket, SupplierDoc, Contract, DataGovernanceRequest, OnboardingCase, Catalogue, Principal, DirectoryCompany, CatalogueLineDiff, ChatMessage, User, SupplierAssociate, AssociateContact, AssociateService, PortalSupplierRelation, SupplierRelation, ActivityEntry, SupplierNote } from "./types";
-import { PRINCIPAL_COMPANY, PRINCIPAL_PROFILE, PROCUREMENT_MANAGER, PROCUREMENT_MANAGER_ROLE } from "./lib/principal";
+import { PRINCIPAL_PROFILE, PROCUREMENT_MANAGER_ROLE, TENANT, TENANTS, URBAN_HABITAT_ID, NORDWOHN_ID } from "./lib/principal";
 import { relationshipId } from "./lib/relationship";
 
-export const PRINCIPAL_ID = "principal_urban_habitat";
+/** The signed-in principal (tenant) for this session; Urban Habitat unless the landing page picked Nordwohn. */
+export const PRINCIPAL_ID = TENANT.id;
 
 /**
  * The Principal's procurement staff — who a task can be assigned to. Mirrors the
@@ -20,6 +21,8 @@ export const USERS: User[] = [
   { id: "u-florian-brandstaetter", name: "Florian Brandstätter", email: "florian.brandstaetter@urbanhabitat-management.de", team: "Procurement South", avatarInitials: "FB" },
   { id: "u-aylin-demir", name: "Aylin Demir", email: "aylin.demir@urbanhabitat-management.de", team: "Procurement South", avatarInitials: "AD" },
   { id: "u-tobias-huber", name: "Tobias Huber", email: "tobias.huber@urbanhabitat-management.de", team: "Procurement South", avatarInitials: "TH" },
+  // Nordwohn AG's procurement manager (second tenant, LYNK-114).
+  { id: "u-jonas-keller", name: "Jonas Keller", email: "jonas.keller@nordwohn.de", team: "Einkauf Nordwohn", avatarInitials: "JK", principalId: NORDWOHN_ID },
 ];
 
 /**
@@ -51,12 +54,12 @@ export const SEED_TICKET_ASSIGNEES: Record<string, string> = {
 // (see src/lib/principal.ts). The rest are other Principals a supplier may also
 // work with; they exist to make the portal look realistic, nothing acts on them.
 export const PRINCIPALS: Principal[] = [
-  { id: PRINCIPAL_ID, name: PRINCIPAL_COMPANY, associatesCount: PRINCIPAL_PROFILE.regionalOffices.length },
+  { id: URBAN_HABITAT_ID, name: TENANTS[URBAN_HABITAT_ID].company, associatesCount: PRINCIPAL_PROFILE.regionalOffices.length },
   { id: "principal_wincasa", name: "Wincasa", associatesCount: 3 },
   { id: "principal_gch", name: "GCH", associatesCount: 2 },
   { id: "principal_at_immobilien", name: "AT Immobilien", associatesCount: 4 },
   // BauParts' second principal in the LYNK-114 example workbook.
-  { id: "principal_nordwohn", name: "Nordwohn AG", associatesCount: 1 },
+  { id: NORDWOHN_ID, name: TENANTS[NORDWOHN_ID].company, associatesCount: 1 },
 ];
 
 /* Supplier associates, relations and profile activity ----------------------
@@ -335,8 +338,8 @@ export const CHAT_MESSAGES: ChatMessage[] = [
     id: "msg-uh-1",
     relationshipId: relationshipId(PRINCIPAL_ID, MARTIN_ID),
     authorSide: "principal",
-    authorName: PROCUREMENT_MANAGER,
-    authorCompany: PRINCIPAL_COMPANY,
+    authorName: TENANTS[URBAN_HABITAT_ID].manager,
+    authorCompany: TENANTS[URBAN_HABITAT_ID].company,
     authorRole: PROCUREMENT_MANAGER_ROLE,
     body: "Your Public Liability Insurance expired last week, so you're blocked from new work orders until a renewed certificate is on file.",
     context: {
@@ -360,8 +363,8 @@ export const CHAT_MESSAGES: ChatMessage[] = [
     id: "msg-uh-3",
     relationshipId: relationshipId(PRINCIPAL_ID, MARTIN_ID),
     authorSide: "principal",
-    authorName: PROCUREMENT_MANAGER,
-    authorCompany: PRINCIPAL_COMPANY,
+    authorName: TENANTS[URBAN_HABITAT_ID].manager,
+    authorCompany: TENANTS[URBAN_HABITAT_ID].company,
     authorRole: PROCUREMENT_MANAGER_ROLE,
     body: "Perfect. One more thing — could you confirm the Berlin site contact is still correct?",
     createdAt: hoursAgo(6),

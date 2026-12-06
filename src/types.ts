@@ -37,6 +37,8 @@ export interface Ticket {
   resolved?: boolean;
   /** The one person who owns the task, or null when nobody does. Never a team. */
   assigneeId?: string | null;
+  /** The principal whose task this is; Urban Habitat when not set. */
+  principalId?: string;
 }
 
 /**
@@ -54,6 +56,8 @@ export interface User {
   avatarInitials: string;
   /** Optional photo. Replaces the initials when set; initials show if it fails to load. */
   avatarUrl?: string | null;
+  /** The principal (tenant) this person works for; Urban Habitat when not set. */
+  principalId?: string;
 }
 
 export type SupplierStage = "prospect" | "supplier" | "inactive";
@@ -185,6 +189,8 @@ export interface SupplierDoc {
   firstApprovedAt?: string;
   /** The data change request this document backs (e.g. a new bank account). */
   dataChangeId?: string;
+  /** The principal whose requirement this document meets; Urban Habitat when not set. */
+  principalId?: string;
 }
 
 export type ContractStatus = "Active" | "Expiring Soon" | "Renewal Urgent" | "Renewal in Progress" | "Opted Out";
@@ -208,6 +214,8 @@ export interface Contract {
   startDate?: string;
   /** The signed PDF's file name. */
   fileName?: string;
+  /** The principal this contract is with; Urban Habitat when not set. */
+  principalId?: string;
 }
 
 export interface DataGovernanceRequest {

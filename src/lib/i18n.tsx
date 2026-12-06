@@ -1521,6 +1521,8 @@ const DE: Record<string, string> = {
   "Internal": "Intern",
   "Activity": "Aktivität",
   "Activity & notes": "Aktivität & Notizen",
+  "Principal": "Auftraggeber",
+  "Procurement Manager · {company}": "Einkaufsleitung · {company}",
   "Blocked for {company} · {reason}": "Gesperrt für {company} · {reason}",
   "Complete your profile and upload the requested documents.": "Vervollständigen Sie Ihr Profil und laden Sie die angeforderten Dokumente hoch.",
   "Internal comment": "Interner Kommentar",

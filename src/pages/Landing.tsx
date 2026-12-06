@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { DEFAULT_PORTAL_ACCOUNT, PORTAL_ACCOUNTS, type PortalAccount } from "@/lib/portal-accounts";
+import { TENANT, TENANTS, URBAN_HABITAT_ID, switchTenant } from "@/lib/principal";
 import { useI18n } from "@/lib/i18n-context";
 import { LanguageToggle } from "@/components/yarowa/language-toggle";
 import { ClickableCard, ClickableCardTrigger } from "@/components/yarowa/clickable-card";
@@ -61,6 +62,17 @@ const ROLES: RoleCard[] = [
 export function Landing({ onSelectRole }: LandingProps) {
   const { t } = useI18n();
   const [account, setAccount] = useState<PortalAccount>(DEFAULT_PORTAL_ACCOUNT);
+  const [tenantId, setTenantId] = useState(TENANT.id);
+  const tenant = TENANTS[tenantId];
+
+  /* The portal and onboarding always run as Urban Habitat's demo; the PM runs as
+     the picked principal. A different tenant reloads the app, which then opens
+     the role it was heading for. */
+  function open(role: LandingRole) {
+    const target = role === "pm" ? tenantId : URBAN_HABITAT_ID;
+    if (switchTenant(target, { role, accountId: role === "supplier" ? account.supplierId : undefined })) return;
+    onSelectRole(role, role === "supplier" ? account : undefined);
+  }
   return (
     <div className="relative min-h-screen bg-background flex flex-col items-center justify-center p-6">
       <div className="absolute top-5 right-5">
@@ -92,13 +104,19 @@ export function Landing({ onSelectRole }: LandingProps) {
                 </div>
 
                 {/* Name */}
-                <ClickableCardTrigger onClick={() => onSelectRole(role.id, supplier ? account : undefined)}>
-                  <Heading level={2} as="span">{supplier ? account.person : role.name}</Heading>
+                <ClickableCardTrigger onClick={() => open(role.id)}>
+                  <Heading level={2} as="span">
+                    {supplier ? account.person : role.id === "pm" ? tenant.manager : role.name}
+                  </Heading>
                 </ClickableCardTrigger>
 
                 {/* Role pill */}
                 <Badge variant="secondary" className="mt-2">
-                  {supplier ? t("Supplier · {company}", { company: account.company }) : t(role.pill)}
+                  {supplier
+                    ? t("Supplier · {company}", { company: account.company })
+                    : role.id === "pm"
+                      ? t("Procurement Manager · {company}", { company: tenant.short })
+                      : t(role.pill)}
                 </Badge>
 
                 {/* Description */}
@@ -112,6 +130,18 @@ export function Landing({ onSelectRole }: LandingProps) {
               </ClickableCard>
 
               {/* Outside the card: its stretched hit area would cover a control inside it. */}
+              {role.id === "pm" && (
+                <div className="grid gap-1.5 px-1">
+                  <Label htmlFor="pm-principal">{t("Principal")}</Label>
+                  <NativeSelect id="pm-principal" className="w-full" value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
+                    {Object.values(TENANTS).map((x) => (
+                      <NativeSelectOption key={x.id} value={x.id}>
+                        {x.company}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </div>
+              )}
               {supplier && (
                 <div className="grid gap-1.5 px-1">
                   <Label htmlFor="portal-account">{t("Sign in as")}</Label>

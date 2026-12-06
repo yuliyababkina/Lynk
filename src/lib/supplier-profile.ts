@@ -1,5 +1,6 @@
 import { STANDARD_DOCUMENT_TYPES } from "./onboarding-documents";
 import { daysBetween } from "./date-phrases";
+import { TENANT } from "./principal";
 import type { PanelAction, PanelActionId } from "./ticket-panel";
 import type {
   AssociateService,
@@ -118,7 +119,10 @@ const sameDocName = (a: string, b: string) => {
 };
 
 /** Required document types with nothing on file (names compared loosely: case, "Letter" suffix). */
-export const missingRequiredDocs = (docs: Pick<SupplierDoc, "documentName">[], required: string[] = STANDARD_DOCUMENT_TYPES.map((d) => d.name)) =>
+/** What the signed-in principal requires; Urban Habitat uses the standard list. */
+export const tenantRequiredDocs = (): string[] => TENANT.requiredDocuments ?? STANDARD_DOCUMENT_TYPES.map((d) => d.name);
+
+export const missingRequiredDocs = (docs: Pick<SupplierDoc, "documentName">[], required: string[] = tenantRequiredDocs()) =>
   required.filter((name) => !docs.some((d) => sameDocName(d.documentName, name)));
 
 export function docsNeedingReview(docs: SupplierDoc[], required?: string[]): { docs: SupplierDoc[]; missing: string[]; count: number } {

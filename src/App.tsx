@@ -1,4 +1,4 @@
-import { useState, useMemo, lazy, Suspense } from "react";
+import { useEffect, useState, useMemo, lazy, Suspense } from "react";
 import { Sidebar } from "@/components/yarowa/sidebar";
 import { NAV as LYNK_NAV } from "@/lib/lynk-nav";
 import { Plus, ShieldCheck } from "lucide-react";
@@ -13,7 +13,8 @@ import { contractTicket, findLinkedObject, type LinkedKind } from "@/lib/ticket-
 import type { PanelActionId } from "@/lib/ticket-panel";
 import { ComplianceDrawer } from "@/components/yarowa/compliance-drawer";
 import { RenewalReview } from "@/shell/renewal-review";
-import { DEFAULT_PORTAL_ACCOUNT, type PortalAccount } from "@/lib/portal-accounts";
+import { DEFAULT_PORTAL_ACCOUNT, PORTAL_ACCOUNTS, type PortalAccount } from "@/lib/portal-accounts";
+import { clearPendingEntry, readPendingEntry } from "@/lib/principal";
 import { Toaster } from "@/components/yarowa/toast";
 import { toast } from "@/lib/toast";
 import { actionResult } from "@/lib/ticket-actions";
@@ -98,9 +99,14 @@ export interface AppProps {
 
 export default function App({ embedded = false }: AppProps = {}) {
   // Role/persona switcher
-  const [role, setRole] = useState<LandingRole | null>(embedded ? "pm" : null);
+  /* A tenant switch on the landing page reloads the app; this picks up where it was going. */
+  const [pending] = useState(() => (embedded ? null : readPendingEntry()));
+  useEffect(() => clearPendingEntry(), []);
+  const [role, setRole] = useState<LandingRole | null>(embedded ? "pm" : ((pending?.role as LandingRole | undefined) ?? null));
   /** The supplier portal account picked on the landing page ("Sign in as"). */
-  const [portalAccount, setPortalAccount] = useState<PortalAccount>(DEFAULT_PORTAL_ACCOUNT);
+  const [portalAccount, setPortalAccount] = useState<PortalAccount>(
+    () => PORTAL_ACCOUNTS.find((a) => a.supplierId === pending?.accountId) ?? DEFAULT_PORTAL_ACCOUNT
+  );
 
   // Real magic-link invitations land here as ?invite=<token>. Once the
   // onboarding cases are loaded we resolve the token to a specific prospect

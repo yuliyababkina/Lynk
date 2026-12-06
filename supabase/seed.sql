@@ -1019,3 +1019,45 @@ update supplier_relations r
    and jsonb_array_length(r.group_companies) > 0
    and exists (select 1 from jsonb_array_elements(r.group_companies) g
                 where g->>'status' = 'Blocked' and g->>'status_reason_category' is null);
+
+-- == LYNK-114: second tenant, Nordwohn AG (2026-12-06_principal_switch.sql) ====
+-- == Jonas Keller (Nordwohn) =================================================
+insert into users (id, name, email, team, avatar_initials, principal_id)
+values ('u-jonas-keller', 'Jonas Keller', 'jonas.keller@nordwohn.de', 'Einkauf Nordwohn', 'JK', 'principal_nordwohn')
+on conflict (id) do update set principal_id = excluded.principal_id, team = excluded.team;
+
+update supplier_relations set owner_user_id = 'u-jonas-keller'
+ where id = 'rel:principal_nordwohn:bauparts' and owner_user_id is null;
+
+update supplier_notes set author_user_id = 'u-jonas-keller'
+ where id = 'note-bauparts-nw-1' and author_user_id is null;
+
+-- == Nordwohn requirement: tariff compliance declaration =====================
+insert into supplier_docs (id, supplier_id, supplier_name, trade, document_name, document_category,
+                           expiry_date, days_until_expiry, does_not_expire, status, status_note, history,
+                           uploaded_by, uploaded_at, check_result, file_url, principal_id)
+select 'doc-bauparts-nw-tariff', 'bauparts', 'BauParts GmbH', 'Construction',
+       'Tariff compliance declaration', 'Compliance', '31 Dec 2026', 25, false, 'pending-review',
+       'BauParts GmbH uploaded the declaration for 2026. It is waiting for your review.',
+       '[{"date":"02 Dec 2026","event":"Document uploaded by supplier","actor":"Laura Heinz","type":"upload"}]',
+       'Laura Heinz', timestamptz '2026-12-02 10:30 Europe/Berlin', 'Manual review',
+       '/samples/sample-document.pdf', 'principal_nordwohn'
+where exists (select 1 from suppliers where id = 'bauparts')
+on conflict (id) do update set principal_id = excluded.principal_id;
+
+-- == Nordwohn framework contract =============================================
+insert into contracts (id, supplier_name, ref, type, annual_value, end_date, renewal_by, notice_period,
+                       time_left_label, status, file_name, title, start_date, principal_id)
+values ('c-nw-1', 'BauParts GmbH', 'NW-RV-2025-12', 'Framework', 95000, '31 Dec 2027', '30 Sep 2027', '90d',
+        '390d left', 'Active', 'Rahmenvertrag_NW-RV-2025-12.pdf', 'Scaffolding services', '01 Jan 2025',
+        'principal_nordwohn')
+on conflict (id) do update set principal_id = excluded.principal_id, title = excluded.title,
+  start_date = excluded.start_date, file_name = excluded.file_name;
+
+-- == Nordwohn task ===========================================================
+insert into tickets (id, title, criticality, entity_name, entity_type, age_label, primary_action,
+                     source, category, target_id, status, assignee_id, principal_id)
+values ('t-nw-1', 'Tariff compliance declaration - review needed', 'high', 'BauParts GmbH', 'Supplier',
+        '4 days ago', 'Review', 'compliance-monitoring', 'Document compliance', 'doc-bauparts-nw-tariff',
+        'To do', 'u-jonas-keller', 'principal_nordwohn')
+on conflict (id) do update set principal_id = excluded.principal_id, assignee_id = excluded.assignee_id;

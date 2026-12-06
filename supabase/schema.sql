@@ -94,6 +94,7 @@ create table if not exists users (
   team text not null,
   avatar_initials text not null,
   avatar_url text,                                     -- optional photo; initials otherwise
+  principal_id text not null default 'principal_urban_habitat',  -- tenant the person works for
   created_at timestamptz not null default now()
 );
 
@@ -181,6 +182,7 @@ create table if not exists tickets (
   resolved boolean not null default false,
   resolved_at timestamptz,
   assignee_id text references users(id) on delete set null,  -- one person or nobody
+  principal_id text not null default 'principal_urban_habitat',  -- whose task
   created_at timestamptz not null default now()
 );
 
@@ -219,7 +221,8 @@ create table if not exists supplier_docs (
   requires_four_eyes boolean not null default false,
   first_approved_by text references users(id) on delete set null,
   first_approved_at timestamptz,
-  data_change_id text                                   -- fk added below data_governance_requests
+  data_change_id text,                                  -- fk added below data_governance_requests
+  principal_id text not null default 'principal_urban_habitat'  -- whose requirement
 );
 
 -- ── Contracts ────────────────────────────────────────────────────────────────
@@ -237,7 +240,8 @@ create table if not exists contracts (
   renewal_sent_at text,                                 -- display date; set when a renewal contract goes out
   file_name text,                                       -- the signed PDF, shown on the contract row
   title text,                                           -- what the contract covers
-  start_date text                                       -- display date, first day of validity
+  start_date text,                                      -- display date, first day of validity
+  principal_id text not null default 'principal_urban_habitat'  -- whose contract
 );
 
 -- ── Master data governance (four-eyes approval) ─────────────────────────────

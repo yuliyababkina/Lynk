@@ -5,16 +5,122 @@
  * Kept in one place so the onboarding screens and the invitation email always
  * name the same company; these used to be hard-coded separately and drifted.
  * Fictional data for the prototype.
+ *
+ * Two tenants share the demo database (LYNK-114): Urban Habitat, the default,
+ * and Nordwohn AG, BauParts' second principal. The landing page picks one for
+ * the session and reloads, so every constant below is fixed for the page's
+ * lifetime and the screens keep importing plain constants.
  */
-export const PRINCIPAL_COMPANY = "Urban Habitat Management GmbH";
+export interface Tenant {
+  id: string;
+  company: string;
+  short: string;
+  manager: string;
+  /** The manager's row in `users`. The app has no login, so this IS the current user. */
+  managerId: string;
+  email: string;
+  /** Document types this principal requires from its suppliers. Null: the standard list. */
+  requiredDocuments: string[] | null;
+}
+
+export const URBAN_HABITAT_ID = "principal_urban_habitat";
+export const NORDWOHN_ID = "principal_nordwohn";
+
+export const TENANTS: Record<string, Tenant> = {
+  [URBAN_HABITAT_ID]: {
+    id: URBAN_HABITAT_ID,
+    company: "Urban Habitat Management GmbH",
+    short: "Urban Habitat",
+    manager: "Sabine Müller",
+    managerId: "u-sabine-mueller",
+    email: "procurement@urbanhabitat-management.de",
+    requiredDocuments: null,
+  },
+  [NORDWOHN_ID]: {
+    id: NORDWOHN_ID,
+    company: "Nordwohn AG",
+    short: "Nordwohn",
+    manager: "Jonas Keller",
+    managerId: "u-jonas-keller",
+    email: "einkauf@nordwohn.de",
+    requiredDocuments: ["Tariff compliance declaration", "Public Liability Insurance"],
+  },
+};
+
+/** Session key the landing page writes before it reloads into the other tenant. */
+export const TENANT_STORAGE_KEY = "lynk.principal";
+
+function readTenant(): Tenant {
+  try {
+    const id = globalThis.sessionStorage?.getItem(TENANT_STORAGE_KEY);
+    if (id && TENANTS[id]) return TENANTS[id];
+  } catch {
+    // Storage blocked (private window, tests): the default tenant.
+  }
+  return TENANTS[URBAN_HABITAT_ID];
+}
+
+export const TENANT: Tenant = readTenant();
+
+/** Where the landing page was going when it reloaded into another tenant. */
+const PENDING_KEY = "lynk.pending";
+
+export interface PendingEntry {
+  role: string;
+  /** Supplier portal account ("Sign in as"). */
+  accountId?: string;
+}
+
+/**
+ * Switches the session to another tenant and reloads, remembering where the
+ * user was heading. Returns false when no switch is needed (or storage is
+ * blocked), so the caller just carries on.
+ */
+export function switchTenant(tenantId: string, pending: PendingEntry): boolean {
+  if (tenantId === TENANT.id || !TENANTS[tenantId]) return false;
+  try {
+    sessionStorage.setItem(TENANT_STORAGE_KEY, tenantId);
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending));
+  } catch {
+    return false;
+  }
+  window.location.reload();
+  return true;
+}
+
+/**
+ * Reads the entry a tenant switch left behind, without clearing it: React may
+ * run a state initializer twice in development, and both runs must see it.
+ * Call clearPendingEntry() once it has been used.
+ */
+export function readPendingEntry(): PendingEntry | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PendingEntry;
+    return typeof parsed?.role === "string" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingEntry() {
+  try {
+    sessionStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+export const PRINCIPAL_COMPANY = TENANT.company;
 /** Compact form for chips, badges and activity rows where the legal name is too long. */
-export const PRINCIPAL_SHORT = "Urban Habitat";
-export const PROCUREMENT_MANAGER = "Sabine Müller";
+export const PRINCIPAL_SHORT = TENANT.short;
+export const PROCUREMENT_MANAGER = TENANT.manager;
 /** Her row in the `users` table. The app has no login, so this IS the current
  * user; components read it as `currentUser` from the data context. */
-export const PROCUREMENT_MANAGER_ID = "u-sabine-mueller";
+export const PROCUREMENT_MANAGER_ID = TENANT.managerId;
 export const PROCUREMENT_MANAGER_ROLE = "Procurement Manager";
-export const PROCUREMENT_EMAIL = "procurement@urbanhabitat-management.de";
+export const PROCUREMENT_EMAIL = TENANT.email;
 
 /**
  * Contracts the Principal sends a prospect once procurement has approved all of

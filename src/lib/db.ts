@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from "./supabase";
 import { toWoSystem } from "./wo-systems";
 import { relationshipId } from "./relationship";
+import { URBAN_HABITAT_ID } from "./principal";
 import * as staticData from "../data";
 import type {
   Supplier,
@@ -60,8 +61,27 @@ export interface LynkDataset {
   users: User[];
 }
 
-function getStaticDataset(): LynkDataset {
+/** A row with no principal predates the second tenant and belongs to Urban Habitat. */
+export const belongsToTenant = (row: { principalId?: string }, tenantId: string) =>
+  (row.principalId ?? URBAN_HABITAT_ID) === tenantId;
+
+/**
+ * The signed-in principal's slice: its tasks, documents, contracts and people.
+ * Suppliers, associates and relations stay whole; relations carry their own
+ * principal and the screens pick theirs by id.
+ */
+export function scopeToTenant(data: LynkDataset, tenantId: string = staticData.PRINCIPAL_ID): LynkDataset {
   return {
+    ...data,
+    tickets: data.tickets.filter((x) => belongsToTenant(x, tenantId)),
+    docs: data.docs.filter((x) => belongsToTenant(x, tenantId)),
+    contracts: data.contracts.filter((x) => belongsToTenant(x, tenantId)),
+    users: data.users.filter((x) => belongsToTenant(x, tenantId)),
+  };
+}
+
+function getStaticDataset(): LynkDataset {
+  return scopeToTenant({
     suppliers: staticData.SUPPLIERS,
     tickets: staticData.TICKETS,
     docs: staticData.DOCS,
@@ -75,7 +95,7 @@ function getStaticDataset(): LynkDataset {
     associates: staticData.SUPPLIER_ASSOCIATES,
     relations: staticData.SUPPLIER_RELATIONS,
     supplierActivity: staticData.supplierActivitySeed(),
-  };
+  });
 }
 
 /* ---------------------------------------------------------------------- */
@@ -129,6 +149,7 @@ function mapTicket(row: any): Ticket & { resolved?: boolean } {
     // fall back to the seeded mix rather than showing every task unassigned.
     assigneeId:
       "assignee_id" in row ? (row.assignee_id ?? null) : (staticData.SEED_TICKET_ASSIGNEES[row.id] ?? null),
+    principalId: row.principal_id ?? undefined,
   };
 }
 
@@ -141,6 +162,7 @@ function mapUser(row: any): User {
     team: row.team,
     avatarInitials: row.avatar_initials,
     avatarUrl: row.avatar_url ?? null,
+    principalId: row.principal_id ?? undefined,
   };
 }
 
@@ -173,6 +195,7 @@ function mapDoc(row: any): SupplierDoc {
     firstApprovedBy: row.first_approved_by ?? undefined,
     firstApprovedAt: row.first_approved_at ?? undefined,
     dataChangeId: row.data_change_id ?? undefined,
+    principalId: row.principal_id ?? undefined,
   };
 }
 
@@ -193,6 +216,7 @@ function mapContract(row: any): Contract {
     title: row.title ?? undefined,
     startDate: row.start_date ?? undefined,
     fileName: row.file_name ?? undefined,
+    principalId: row.principal_id ?? undefined,
   };
 }
 
@@ -973,7 +997,7 @@ export async function fetchAllData(): Promise<LynkDataset> {
     return getStaticDataset();
   }
 
-  return {
+  return scopeToTenant({
     suppliers,
     tickets,
     docs,
@@ -995,7 +1019,7 @@ export async function fetchAllData(): Promise<LynkDataset> {
     supplierActivity: associatesMissing
       ? staticData.supplierActivitySeed()
       : ((activityRes.data ?? []) as SupplierActivityRow[]).map(mapSupplierActivity),
-  };
+  });
 }
 
 /* ---------------------------------------------------------------------- */
