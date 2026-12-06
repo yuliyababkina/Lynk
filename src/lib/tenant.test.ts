@@ -59,3 +59,23 @@ describe("required documents per principal", () => {
     expect(missingRequiredDocs([{ documentName: "Tariff compliance declaration" }], required)).toEqual(["Public Liability Insurance"]);
   });
 });
+
+import { mapSupplierRelation, type SupplierRelationRow } from "./db";
+
+describe("principal-side reason line", () => {
+  const row = (over: Partial<SupplierRelationRow>) =>
+    ({
+      id: "r", principal_id: "p", supplier_id: "s", stage: "supplier", status: "Blocked",
+      pending_count: 0, changes_requested_count: 0, status_reason: "Repeated safety violations",
+      role: null, business_partner_no: null, owner_user_id: null, segmentation: null, premium: null,
+      internal_note: null, group_companies: [], ...over,
+    }) as SupplierRelationRow;
+  it("joins the shared category and the internal comment", () => {
+    expect(mapSupplierRelation(row({ status_reason_category: "Quality issues", status_comment: "Repeated safety violations" })).statusReason).toBe(
+      "Quality issues — Repeated safety violations"
+    );
+  });
+  it("keeps the old text for rows without a category", () => {
+    expect(mapSupplierRelation(row({})).statusReason).toBe("Repeated safety violations");
+  });
+});

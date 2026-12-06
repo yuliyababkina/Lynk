@@ -614,7 +614,12 @@ export function mapSupplierRelation(row: SupplierRelationRow): SupplierRelation 
   return {
     ...mapPortalRelation(row),
     // The principal sees the whole reason; the portal view never carries it.
-    statusReason: row.status_reason,
+    // With a category: "Quality issues — <internal comment>"; older rows keep their text.
+    statusReason: row.status_reason_category
+      ? row.status_comment
+        ? `${row.status_reason_category} — ${row.status_comment}`
+        : row.status_reason_category
+      : row.status_reason,
     statusComment: row.status_comment ?? null,
     blockedCompanies: groupCompanies
       .filter((g) => g.status === "Blocked")
