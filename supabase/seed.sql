@@ -975,3 +975,47 @@ update contracts set
   start_date = '01 Jul 2024',
   end_date = '18 Dec 2026'
  where ref = 'FWK-2024-0047';
+
+-- == LYNK-114: portal status, reason split (2026-12-06_portal_status.sql) ======
+-- == Split the existing reasons ==============================================
+update supplier_relations
+   set status_automatic = true
+ where status = 'Blocked' and status_changed_by = 'System' and not status_automatic;
+
+update supplier_relations set status_reason_category = case
+    when status_automatic then 'Missing document'
+    when status_reason ilike 'Quality issues%' or status_reason ilike '%safety%' then 'Quality issues'
+    when status_reason ilike 'Compliance violation%' then 'Compliance violation'
+    when status_reason ilike 'Payment or fraud suspicion%' then 'Payment or fraud suspicion'
+    when status_reason ilike 'Contract breach%' then 'Contract breach'
+    when status_reason ilike 'Company holidays%' or status_reason ilike 'Winter break%' then 'Company holidays'
+    when status_reason ilike 'Capacity limit%' then 'Capacity limit'
+    else 'Other'
+  end
+ where status in ('Blocked', 'Inactive') and status_reason_category is null;
+
+-- The old text becomes the internal comment, unless it was only the category.
+update supplier_relations
+   set status_comment = status_reason
+ where status_comment is null
+   and status_reason is not null
+   and status_reason <> coalesce(status_reason_category, '');
+
+-- Blocked group companies: shared category next to the internal reason.
+update supplier_relations r
+   set group_companies = (
+     select jsonb_agg(
+              case when g->>'status' = 'Blocked' and g->>'status_reason_category' is null
+                   then g || jsonb_build_object('status_reason_category',
+                          case when g->>'status_reason' ilike 'Quality issues%' then 'Quality issues'
+                               when g->>'status_reason' ilike 'Compliance violation%' then 'Compliance violation'
+                               when g->>'status_reason' ilike 'Payment or fraud suspicion%' then 'Payment or fraud suspicion'
+                               when g->>'status_reason' ilike 'Contract breach%' then 'Contract breach'
+                               else 'Other' end)
+                   else g end
+              order by t.ord)
+       from jsonb_array_elements(r.group_companies) with ordinality as t(g, ord))
+ where jsonb_typeof(r.group_companies) = 'array'
+   and jsonb_array_length(r.group_companies) > 0
+   and exists (select 1 from jsonb_array_elements(r.group_companies) g
+                where g->>'status' = 'Blocked' and g->>'status_reason_category' is null);

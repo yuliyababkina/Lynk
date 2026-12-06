@@ -325,3 +325,7 @@ export function contractDaysLeft(c: Pick<Contract, "endDate">, today: string): n
 /** Badge on the Contracts tab: contracts that need attention, i.e. are not Active. */
 export const contractsNotActive = (contracts: Pick<Contract, "status">[]) =>
   contracts.filter((c) => c.status !== "Active").length;
+
+/** The principal-side reason line: category, then the internal comment if there is one. */
+export const reasonLine = (reason: { category: string; comment: string }) =>
+  reason.comment.trim() ? `${reason.category} — ${reason.comment.trim()}` : reason.category;

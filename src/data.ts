@@ -241,7 +241,8 @@ const relation = (
   stage: PortalSupplierRelation["stage"],
   pendingCount = 0,
   changesRequestedCount = 0,
-  status: PortalSupplierRelation["status"] = "Approved"
+  status: PortalSupplierRelation["status"] = "Approved",
+  shared: Partial<Pick<PortalSupplierRelation, "statusUntil" | "statusReasonCategory" | "statusAutomatic" | "blockedCompanies">> = {}
 ): PortalSupplierRelation => ({
   id: relationshipId(principalId, supplierId),
   principalId,
@@ -251,6 +252,10 @@ const relation = (
   statusUntil: null,
   pendingCount,
   changesRequestedCount,
+  statusReasonCategory: null,
+  statusAutomatic: false,
+  blockedCompanies: [],
+  ...shared,
 });
 
 /** Supplier-visible relation columns only — the same allow-list the DB query uses. */
@@ -261,8 +266,18 @@ export const SUPPLIER_RELATIONS: PortalSupplierRelation[] = [
   relation("principal_at_immobilien", "supplier_martin_weber", "prospect", 3, 0),
   relation(PRINCIPAL_ID, "supplier_mehmet_yilmaz", "prospect", 4, 1),
   relation("principal_wincasa", "supplier_mehmet_yilmaz", "prospect"),
-  relation(PRINCIPAL_ID, "bauparts", "supplier"),
-  relation("principal_nordwohn", "bauparts", "supplier", 0, 0, "Inactive"),
+  relation(PRINCIPAL_ID, "bauparts", "supplier", 0, 0, "Approved", {
+    blockedCompanies: [{ name: "Urban Habitat Hotels GmbH", reasonCategory: "Quality issues" }],
+  }),
+  relation("principal_nordwohn", "bauparts", "supplier", 0, 0, "Inactive", {
+    statusUntil: "2027-01-06",
+    statusReasonCategory: "Company holidays",
+  }),
+  // Portal demo accounts ("Sign in as" on the landing page), mirroring the seed.
+  relation(PRINCIPAL_ID, "steinbach", "supplier", 0, 0, "Blocked", { statusReasonCategory: "Quality issues" }),
+  relation(PRINCIPAL_ID, "riedel", "supplier", 0, 0, "Blocked", { statusReasonCategory: "Missing document", statusAutomatic: true }),
+  relation(PRINCIPAL_ID, "hoffmann", "supplier", 0, 0, "Inactive", { statusUntil: "2027-03-01", statusReasonCategory: "Company holidays" }),
+  relation(PRINCIPAL_ID, "novak", "prospect"),
 ];
 
 /**
@@ -514,6 +529,7 @@ export function supplierRelationSeed(principalId: string, supplierId: string): S
   const empty: SupplierRelation = {
     ...base,
     statusReason: null,
+    statusComment: null,
     statusChangedBy: null,
     statusChangedAt: null,
     role: null,
@@ -550,9 +566,9 @@ export function supplierRelationSeed(principalId: string, supplierId: string): S
         { label: "KYC compliance check", value: "Passed 10 Mar 2026", maintainedBy: "Principal (compliance team)" },
       ],
       groupCompanies: [
-        { name: "Urban Habitat Residential GmbH", erpSystem: "SAP S/4HANA Residential", role: "Creditor", creditorNo: "300045", debtorNo: null, status: "Active", statusReason: null, since: "2021-03-01" },
-        { name: "Urban Habitat Commercial GmbH", erpSystem: "SAP S/4HANA Commercial", role: "Creditor & debtor", creditorNo: "310077", debtorNo: "100812", status: "Active", statusReason: null, since: "2022-04-01" },
-        { name: "Urban Habitat Hotels GmbH", erpSystem: "SAP S/4HANA Commercial", role: "Creditor", creditorNo: "310078", debtorNo: null, status: "Blocked", statusReason: "Quality issues (ticket QM-2291)", since: "2026-09-14" },
+        { name: "Urban Habitat Residential GmbH", erpSystem: "SAP S/4HANA Residential", role: "Creditor", creditorNo: "300045", debtorNo: null, status: "Active", statusReason: null, statusReasonCategory: null, since: "2021-03-01" },
+        { name: "Urban Habitat Commercial GmbH", erpSystem: "SAP S/4HANA Commercial", role: "Creditor & debtor", creditorNo: "310077", debtorNo: "100812", status: "Active", statusReason: null, statusReasonCategory: null, since: "2022-04-01" },
+        { name: "Urban Habitat Hotels GmbH", erpSystem: "SAP S/4HANA Commercial", role: "Creditor", creditorNo: "310078", debtorNo: null, status: "Blocked", statusReason: "Quality issues (ticket QM-2291)", statusReasonCategory: "Quality issues", since: "2026-09-14" },
       ],
     };
   }
@@ -569,7 +585,7 @@ export function supplierRelationSeed(principalId: string, supplierId: string): S
     erpSyncStatus: "not-connected",
     additionalFields: [{ label: "Framework category", value: "B - regional", maintainedBy: "Principal" }],
     groupCompanies: [
-      { name: "Nordwohn AG", erpSystem: "SAP S/4HANA", role: "Creditor", creditorNo: "NW-88213", debtorNo: null, status: "Inactive", statusReason: "Company holidays until 2027-01-06", since: "2026-12-21" },
+      { name: "Nordwohn AG", erpSystem: "SAP S/4HANA", role: "Creditor", creditorNo: "NW-88213", debtorNo: null, status: "Inactive", statusReason: "Company holidays until 2027-01-06", statusReasonCategory: null, since: "2026-12-21" },
     ],
   };
 }

@@ -16,6 +16,8 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/lib/i18n-context";
 import { todayIso } from "@/lib/supplier-profile";
+import { Text } from "@/shared/ui/typography";
+import type { StatusReason } from "@/types";
 
 export type ProfileDialogKind = "block" | "unblock" | "reactivate" | "inactive" | "request" | "blockco" | "unblockco";
 
@@ -25,8 +27,6 @@ const UNBLOCK_REASONS = ["Issue resolved", "Blocked by mistake", "Other"];
 const INACTIVE_REASONS = ["Company holidays", "Capacity limit", "Other"];
 const UPDATE_SECTIONS = ["Company data", "Address & company contact", "Bank accounts", "Contacts", "Services & coverage"];
 
-/** Category plus the optional comment, as one stored reason. */
-const withComment = (reason: string, comment: string) => (comment.trim() ? `${reason} — ${comment.trim()}` : reason);
 
 /**
  * The profile's quick-action dialogs. Every status change needs a reason (a
@@ -48,9 +48,9 @@ export function ProfileDialog({
   /** The group company a blockco / unblockco dialog acts on. */
   company?: string;
   onClose: () => void;
-  onBlock: (reason: string) => Promise<void>;
-  onUnblock: (reason: string) => Promise<void>;
-  onInactive: (until: string, reason: string) => Promise<void>;
+  onBlock: (reason: StatusReason) => Promise<void>;
+  onUnblock: (reason: StatusReason) => Promise<void>;
+  onInactive: (until: string, reason: StatusReason) => Promise<void>;
   onRequest: (sections: string[], message: string) => Promise<void>;
 }) {
   const { t } = useI18n();
@@ -89,10 +89,11 @@ export function ProfileDialog({
     setSaving(true);
     setError(null);
     try {
-      if (kind === "block" || kind === "blockco") await onBlock(withComment(reason, comment));
-      else if (kind === "inactive") await onInactive(until, withComment(reason, comment));
+      const given = { category: reason, comment };
+      if (kind === "block" || kind === "blockco") await onBlock(given);
+      else if (kind === "inactive") await onInactive(until, given);
       else if (kind === "request") await onRequest(sections, comment);
-      else await onUnblock(withComment(reason, comment));
+      else await onUnblock(given);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : t("Saving failed."));
@@ -161,8 +162,21 @@ export function ProfileDialog({
             </div>
           )}
           <div className="grid gap-1.5">
-            <Label htmlFor="profile-comment">{kind === "request" ? t("Message") : t("Comment")}</Label>
-            <Textarea id="profile-comment" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
+            <Label htmlFor="profile-comment">{kind === "request" ? t("Message") : t("Internal comment")}</Label>
+            <Textarea
+              id="profile-comment"
+              rows={2}
+              value={comment}
+              aria-describedby={kind === "request" ? undefined : "profile-comment-hint"}
+              onChange={(e) => setComment(e.target.value)}
+            />
+            {kind !== "request" && (
+              <Text id="profile-comment-hint" variant="small">
+                {blocking || kind === "inactive"
+                  ? t("The supplier sees the reason, not this comment.")
+                  : t("Only visible to your company.")}
+              </Text>
+            )}
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
         </form>

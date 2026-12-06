@@ -441,6 +441,21 @@ export interface PortalSupplierRelation {
   pendingCount: number;
   /** Changes this principal asked for (portal Principals page). */
   changesRequestedCount: number;
+  /** SHARED with the supplier: the category of a block or inactive period, e.g. "Quality issues". */
+  statusReasonCategory: string | null;
+  /** SHARED: the system set this block (missing document); it lifts itself. */
+  statusAutomatic: boolean;
+  /** SHARED: group companies that blocked this supplier, name and reason category only. */
+  blockedCompanies: { name: string; reasonCategory: string }[];
+}
+
+/**
+ * The reason given for a status change: a category the supplier sees, and a
+ * comment that stays with the principal.
+ */
+export interface StatusReason {
+  category: string;
+  comment: string;
 }
 
 /** One ERP company of the principal's group. Principal-internal. */
@@ -451,7 +466,10 @@ export interface GroupCompany {
   creditorNo: string | null;
   debtorNo: string | null;
   status: string;
+  /** INTERNAL reason text. */
   statusReason: string | null;
+  /** SHARED category of a block for this company. */
+  statusReasonCategory: string | null;
   since: string | null;
 }
 
@@ -460,7 +478,10 @@ export interface GroupCompany {
  * principal; never loaded in the supplier portal (LYNK-114 adds the query).
  */
 export interface SupplierRelation extends PortalSupplierRelation {
+  /** Principal-side reason line: category and internal comment together. */
   statusReason: string | null;
+  /** INTERNAL comment that went with the status change. Never shown to the supplier. */
+  statusComment: string | null;
   /** Who last changed the status — a person's name, or "System" for an automatic change. */
   statusChangedBy: string | null;
   /** ISO timestamp of the last status change. */

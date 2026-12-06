@@ -1,5 +1,9 @@
+import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { DEFAULT_PORTAL_ACCOUNT, PORTAL_ACCOUNTS, type PortalAccount } from "@/lib/portal-accounts";
 import { useI18n } from "@/lib/i18n-context";
 import { LanguageToggle } from "@/components/yarowa/language-toggle";
 import { ClickableCard, ClickableCardTrigger } from "@/components/yarowa/clickable-card";
@@ -11,7 +15,8 @@ const BRAND_INITIAL = "Lynk".charAt(0);
 export type LandingRole = "pm" | "supplier" | "prospect";
 
 export interface LandingProps {
-  onSelectRole: (role: LandingRole) => void;
+  /** For the supplier role, the portal account picked under "Sign in as". */
+  onSelectRole: (role: LandingRole, account?: PortalAccount) => void;
 }
 
 interface RoleCard {
@@ -55,6 +60,7 @@ const ROLES: RoleCard[] = [
 
 export function Landing({ onSelectRole }: LandingProps) {
   const { t } = useI18n();
+  const [account, setAccount] = useState<PortalAccount>(DEFAULT_PORTAL_ACCOUNT);
   return (
     <div className="relative min-h-screen bg-background flex flex-col items-center justify-center p-6">
       <div className="absolute top-5 right-5">
@@ -75,36 +81,59 @@ export function Landing({ onSelectRole }: LandingProps) {
 
       {/* Role cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-5xl w-full">
-        {ROLES.map((role) => (
-          <ClickableCard
-            key={role.id}
-            className="gap-0 p-6 transition-all hover:bg-card hover:border-foreground/20 hover:shadow-md"
-          >
-            {/* Icon */}
-            <div className="w-11 h-11 rounded-lg flex items-center justify-center text-xl mb-4 bg-secondary-brand">
-              {role.icon}
+        {ROLES.map((role) => {
+          const supplier = role.id === "supplier";
+          return (
+            <div key={role.id} className="grid content-start gap-3">
+              <ClickableCard className="gap-0 p-6 transition-all hover:bg-card hover:border-foreground/20 hover:shadow-md">
+                {/* Icon */}
+                <div className="w-11 h-11 rounded-lg flex items-center justify-center text-xl mb-4 bg-secondary-brand">
+                  {role.icon}
+                </div>
+
+                {/* Name */}
+                <ClickableCardTrigger onClick={() => onSelectRole(role.id, supplier ? account : undefined)}>
+                  <Heading level={2} as="span">{supplier ? account.person : role.name}</Heading>
+                </ClickableCardTrigger>
+
+                {/* Role pill */}
+                <Badge variant="secondary" className="mt-2">
+                  {supplier ? t("Supplier · {company}", { company: account.company }) : t(role.pill)}
+                </Badge>
+
+                {/* Description */}
+                <p className="text-sm leading-relaxed mt-4 text-muted-foreground">{t(role.description)}</p>
+
+                {/* CTA */}
+                <Text variant="label" as="span" className="inline-flex items-center gap-1.5 mt-6 text-primary">
+                  {t(role.cta)}
+                  <ArrowRight className="w-4 h-4" />
+                </Text>
+              </ClickableCard>
+
+              {/* Outside the card: its stretched hit area would cover a control inside it. */}
+              {supplier && (
+                <div className="grid gap-1.5 px-1">
+                  <Label htmlFor="portal-account">{t("Sign in as")}</Label>
+                  <NativeSelect
+                    id="portal-account"
+                    className="w-full"
+                    value={account.supplierId}
+                    onChange={(e) =>
+                      setAccount(PORTAL_ACCOUNTS.find((a) => a.supplierId === e.target.value) ?? DEFAULT_PORTAL_ACCOUNT)
+                    }
+                  >
+                    {PORTAL_ACCOUNTS.map((a) => (
+                      <NativeSelectOption key={a.supplierId} value={a.supplierId}>
+                        {a.note ? `${a.company} (${t(a.note)})` : a.company}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </div>
+              )}
             </div>
-
-            {/* Name */}
-            <ClickableCardTrigger onClick={() => onSelectRole(role.id)}>
-              <Heading level={2} as="span">{role.name}</Heading>
-            </ClickableCardTrigger>
-
-            {/* Role pill */}
-            <Badge variant="secondary" className="mt-2">
-              {t(role.pill)}
-            </Badge>
-
-            {/* Description */}
-            <p className="text-sm leading-relaxed mt-4 text-muted-foreground">{t(role.description)}</p>
-
-            {/* CTA */}
-            <Text variant="label" as="span" className="inline-flex items-center gap-1.5 mt-6 text-primary">
-              {t(role.cta)}
-              <ArrowRight className="w-4 h-4" />
-            </Text>
-          </ClickableCard>
-        ))}
+          );
+        })}
       </div>
 
       {/* Footer note */}

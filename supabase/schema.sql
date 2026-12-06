@@ -109,7 +109,12 @@ create table if not exists supplier_relations (
   supplier_id text not null references suppliers(id) on delete cascade,
   stage text not null default 'supplier' check (stage in ('prospect','supplier')),
   status text not null default 'Approved' check (status in ('Approved','Blocked','Inactive')),
-  status_reason text,
+  status_reason text,                                  -- legacy; the app writes category + comment
+  status_reason_category text check (status_reason_category is null or status_reason_category in (
+    'Quality issues','Compliance violation','Payment or fraud suspicion','Contract breach',
+    'Missing document','Company holidays','Capacity limit','Other')),  -- SHARED with the supplier
+  status_comment text,                                 -- INTERNAL, never shown to the supplier
+  status_automatic boolean not null default false,     -- SHARED: system block, lifts itself
   status_until date,
   status_changed_by text,                              -- display name; 'System' for an automatic change
   status_changed_at timestamptz,
@@ -133,6 +138,32 @@ create table if not exists supplier_relations (
 );
 
 create index if not exists supplier_relations_supplier_id_idx on supplier_relations (supplier_id);
+
+-- Portal-safe projection of supplier_relations (LYNK-114): only what the supplier may see.
+create or replace view portal_supplier_relations
+  with (security_invoker = true) as
+select
+  r.id,
+  r.principal_id,
+  r.supplier_id,
+  r.stage,
+  r.status,
+  r.status_until,
+  r.pending_count,
+  r.changes_requested_count,
+  r.status_reason_category,
+  r.status_automatic,
+  coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'name', g->>'name',
+             'reason_category', coalesce(g->>'status_reason_category', 'Other')))
+      from jsonb_array_elements(case when jsonb_typeof(r.group_companies) = 'array'
+                                     then r.group_companies else '[]'::jsonb end) g
+     where g->>'status' = 'Blocked'
+  ), '[]'::jsonb) as blocked_companies
+from supplier_relations r;
+
+grant select on portal_supplier_relations to anon, authenticated;
 
 -- ── Task Queue tickets (the triage dashboard) ───────────────────────────────
 create table if not exists tickets (

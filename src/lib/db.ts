@@ -369,7 +369,23 @@ export interface SupplierAssociateRow {
  * the supplier portal too. LYNK-114 adds a separate, principal-only query.
  */
 export const PORTAL_RELATION_COLUMNS =
+  "id, principal_id, supplier_id, stage, status, status_until, pending_count, changes_requested_count, status_reason_category, status_automatic, blocked_companies";
+
+/** The same allow-list before 2026-12-06_portal_status.sql (no view, no shared reason yet). */
+const PORTAL_RELATION_COLUMNS_LEGACY =
   "id, principal_id, supplier_id, stage, status, status_until, pending_count, changes_requested_count";
+
+/**
+ * Supplier-visible relations from the portal-safe view. Before the view exists,
+ * the table with the legacy allow-list: the portal then shows status without
+ * reasons rather than failing.
+ */
+async function fetchPortalRelations() {
+  const res = await supabase.from("portal_supplier_relations").select(PORTAL_RELATION_COLUMNS);
+  if (!res.error) return res;
+  console.warn("[Lynk] portal_supplier_relations unavailable, run 2026-12-06_portal_status.sql:", res.error.message);
+  return supabase.from("supplier_relations").select(PORTAL_RELATION_COLUMNS_LEGACY);
+}
 
 export interface PortalSupplierRelationRow {
   id: string;
@@ -380,6 +396,9 @@ export interface PortalSupplierRelationRow {
   status_until?: string | null;
   pending_count: number | null;
   changes_requested_count: number | null;
+  status_reason_category?: string | null;
+  status_automatic?: boolean | null;
+  blocked_companies?: { name?: string; reason_category?: string }[] | null;
 }
 
 export interface SupplierActivityRow {
@@ -487,6 +506,9 @@ export function mapPortalRelation(row: PortalSupplierRelationRow): PortalSupplie
     statusUntil: row.status_until ?? null,
     pendingCount: row.pending_count ?? 0,
     changesRequestedCount: row.changes_requested_count ?? 0,
+    statusReasonCategory: row.status_reason_category ?? null,
+    statusAutomatic: row.status_automatic ?? false,
+    blockedCompanies: (row.blocked_companies ?? []).map((b) => ({ name: b.name ?? "", reasonCategory: b.reason_category ?? "Other" })),
   };
 }
 
@@ -525,11 +547,13 @@ interface GroupCompanyJson {
   debtor_no?: string | null;
   status?: string | null;
   status_reason?: string | null;
+  status_reason_category?: string | null;
   since?: string | null;
 }
 
 export interface SupplierRelationRow extends PortalSupplierRelationRow {
   status_reason: string | null;
+  status_comment?: string | null;
   status_changed_by?: string | null;
   status_changed_at?: string | null;
   role: SupplierRelation["role"];
@@ -556,14 +580,21 @@ export function mapGroupCompany(g: GroupCompanyJson): GroupCompany {
     debtorNo: g.debtor_no ?? null,
     status: g.status ?? "Active",
     statusReason: g.status_reason ?? null,
+    statusReasonCategory: g.status_reason_category ?? null,
     since: g.since ?? null,
   };
 }
 
 export function mapSupplierRelation(row: SupplierRelationRow): SupplierRelation {
+  const groupCompanies = (row.group_companies ?? []).map(mapGroupCompany);
   return {
     ...mapPortalRelation(row),
+    // The principal sees the whole reason; the portal view never carries it.
     statusReason: row.status_reason,
+    statusComment: row.status_comment ?? null,
+    blockedCompanies: groupCompanies
+      .filter((g) => g.status === "Blocked")
+      .map((g) => ({ name: g.name, reasonCategory: g.statusReasonCategory ?? "Other" })),
     statusChangedBy: row.status_changed_by ?? null,
     statusChangedAt: row.status_changed_at ?? null,
     role: row.role,
@@ -572,7 +603,7 @@ export function mapSupplierRelation(row: SupplierRelationRow): SupplierRelation 
     segmentation: row.segmentation,
     premium: row.premium ?? false,
     internalNote: row.internal_note,
-    groupCompanies: (row.group_companies ?? []).map(mapGroupCompany),
+    groupCompanies,
     idNo2: row.id_no_2 ?? null,
     teamCode: row.team_code ?? null,
     erpSyncStatus: row.erp_sync_status ?? null,
@@ -724,6 +755,7 @@ export async function setGroupCompaniesDb(relationId: string, groupCompanies: Gr
         debtor_no: g.debtorNo,
         status: g.status,
         status_reason: g.statusReason,
+        status_reason_category: g.statusReasonCategory,
         since: g.since,
       })),
     })
@@ -734,7 +766,10 @@ export async function setGroupCompaniesDb(relationId: string, groupCompanies: Gr
 /** Block, unblock or set inactive: the relation's status, why, until when, by whom. */
 export async function setRelationStatusDb(
   relationId: string,
-  patch: Pick<SupplierRelation, "status" | "statusReason" | "statusUntil" | "statusChangedBy" | "statusChangedAt">
+  patch: Pick<
+    SupplierRelation,
+    "status" | "statusReason" | "statusReasonCategory" | "statusComment" | "statusUntil" | "statusChangedBy" | "statusChangedAt"
+  >
 ) {
   if (!isSupabaseConfigured) return;
   const { error } = await supabase
@@ -742,6 +777,10 @@ export async function setRelationStatusDb(
     .update({
       status: patch.status,
       status_reason: patch.statusReason,
+      status_reason_category: patch.statusReasonCategory,
+      status_comment: patch.statusComment,
+      // A person changed it: whatever the system had set is no longer automatic.
+      status_automatic: false,
       status_until: patch.statusUntil,
       status_changed_by: patch.statusChangedBy,
       status_changed_at: patch.statusChangedAt,
@@ -845,7 +884,7 @@ export async function fetchAllData(): Promise<LynkDataset> {
     supabase.from("chat_reads").select("*"),
     supabase.from("users").select("*").order("name"),
     supabase.from("supplier_associates").select("*").order("supplier_id").order("is_hq", { ascending: false }),
-    supabase.from("supplier_relations").select(PORTAL_RELATION_COLUMNS),
+    fetchPortalRelations(),
     supabase
       .from("activity_log")
       .select(ACTIVITY_COLUMNS)

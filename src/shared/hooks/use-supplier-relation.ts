@@ -9,8 +9,8 @@ import {
   setRelationStatusDb,
 } from "@/lib/db";
 import { PRINCIPAL_ID } from "@/data";
-import { todayIso } from "@/lib/supplier-profile";
-import type { ActivityEntry, SupplierRelation, User } from "@/types";
+import { reasonLine, todayIso } from "@/lib/supplier-profile";
+import type { ActivityEntry, StatusReason, SupplierRelation, User } from "@/types";
 
 /**
  * The tenant principal's full relation with one supplier — principal-internal
@@ -68,14 +68,20 @@ export function useSupplierRelation(supplierId: string) {
   const changeStatus = useCallback(
     async (
       status: SupplierRelation["status"],
-      reason: string,
+      reason: StatusReason,
       until: string | null,
       entry: Pick<ActivityEntry, "action" | "tone">
     ) => {
       if (!relation) return;
+      const comment = reason.comment.trim();
+      // Unblocking needs a reason too, but it is internal: nothing is shared once active.
+      const shared = status === "Approved" ? null : reason.category;
       const patch = {
         status,
-        statusReason: reason.trim(),
+        statusReason: reasonLine(reason),
+        statusReasonCategory: shared,
+        statusComment: comment || null,
+        statusAutomatic: false,
         statusUntil: until,
         statusChangedBy: currentUser.name,
         statusChangedAt: new Date().toISOString(),
@@ -83,32 +89,32 @@ export function useSupplierRelation(supplierId: string) {
       await setRelationStatusDb(relation.id, patch);
       setRelation({ ...relation, ...patch });
       applyRelationStatus(relation.id, status);
-      await log({ ...entry, detail: reason.trim(), kind: "status" });
+      await log({ ...entry, detail: reasonLine(reason), kind: "status" });
     },
     [relation, setRelation, currentUser.name, applyRelationStatus, log]
   );
 
-  /** Block with a mandatory reason. Not offered for a prospect. */
+  /** Block with a mandatory reason category. Not offered for a prospect. */
   const block = useCallback(
-    (reason: string) => changeStatus("Blocked", reason, null, { action: "Supplier blocked", tone: "critical" }),
+    (reason: StatusReason) => changeStatus("Blocked", reason, null, { action: "Supplier blocked", tone: "critical" }),
     [changeStatus]
   );
 
   /** Unblock (or end an inactive period early), also with a mandatory reason. */
   const unblock = useCallback(
-    (reason: string) => changeStatus("Approved", reason, null, { action: "Supplier unblocked", tone: "success" }),
+    (reason: StatusReason) => changeStatus("Approved", reason, null, { action: "Supplier unblocked", tone: "success" }),
     [changeStatus]
   );
 
   /** Ends an inactive period before its date, with a reason. */
   const reactivate = useCallback(
-    (reason: string) => changeStatus("Approved", reason, null, { action: "Reactivated manually", tone: "success" }),
+    (reason: StatusReason) => changeStatus("Approved", reason, null, { action: "Reactivated manually", tone: "success" }),
     [changeStatus]
   );
 
   /** Inactive until an ISO date (yyyy-mm-dd); after it the profile reads as active again. */
   const setInactive = useCallback(
-    (until: string, reason: string) =>
+    (until: string, reason: StatusReason) =>
       changeStatus("Inactive", reason, until, { action: `Set inactive until ${until}`, tone: "warning" }),
     [changeStatus]
   );
@@ -118,31 +124,44 @@ export function useSupplierRelation(supplierId: string) {
    * affected. Not offered while the whole relation is blocked or inactive.
    */
   const setGroupCompanyStatus = useCallback(
-    async (company: string, status: "Active" | "Blocked", reason: string) => {
+    async (company: string, status: "Active" | "Blocked", reason: StatusReason) => {
       if (!relation) return;
       const since = todayIso();
+      const blocked = status === "Blocked";
       const groupCompanies = relation.groupCompanies.map((g) =>
         g.name === company
-          ? { ...g, status, statusReason: status === "Blocked" ? reason.trim() : null, since: status === "Blocked" ? since : g.since }
+          ? {
+              ...g,
+              status,
+              statusReason: blocked ? reasonLine(reason) : null,
+              statusReasonCategory: blocked ? reason.category : null,
+              since: blocked ? since : g.since,
+            }
           : g
       );
       await setGroupCompaniesDb(relation.id, groupCompanies);
-      setRelation({ ...relation, groupCompanies });
+      setRelation({
+        ...relation,
+        groupCompanies,
+        blockedCompanies: groupCompanies
+          .filter((g) => g.status === "Blocked")
+          .map((g) => ({ name: g.name, reasonCategory: g.statusReasonCategory ?? "Other" })),
+      });
       await log({
-        action: status === "Blocked" ? `Blocked for ${company}` : `Unblocked for ${company}`,
-        detail: reason.trim(),
-        tone: status === "Blocked" ? "critical" : "success",
+        action: blocked ? `Blocked for ${company}` : `Unblocked for ${company}`,
+        detail: reasonLine(reason),
+        tone: blocked ? "critical" : "success",
         kind: "status",
       });
     },
     [relation, setRelation, log]
   );
   const blockGroupCompany = useCallback(
-    (company: string, reason: string) => setGroupCompanyStatus(company, "Blocked", reason),
+    (company: string, reason: StatusReason) => setGroupCompanyStatus(company, "Blocked", reason),
     [setGroupCompanyStatus]
   );
   const unblockGroupCompany = useCallback(
-    (company: string, reason: string) => setGroupCompanyStatus(company, "Active", reason),
+    (company: string, reason: StatusReason) => setGroupCompanyStatus(company, "Active", reason),
     [setGroupCompanyStatus]
   );
 

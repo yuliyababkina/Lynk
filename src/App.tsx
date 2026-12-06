@@ -13,6 +13,7 @@ import { contractTicket, findLinkedObject, type LinkedKind } from "@/lib/ticket-
 import type { PanelActionId } from "@/lib/ticket-panel";
 import { ComplianceDrawer } from "@/components/yarowa/compliance-drawer";
 import { RenewalReview } from "@/shell/renewal-review";
+import { DEFAULT_PORTAL_ACCOUNT, type PortalAccount } from "@/lib/portal-accounts";
 import { Toaster } from "@/components/yarowa/toast";
 import { toast } from "@/lib/toast";
 import { actionResult } from "@/lib/ticket-actions";
@@ -98,6 +99,8 @@ export interface AppProps {
 export default function App({ embedded = false }: AppProps = {}) {
   // Role/persona switcher
   const [role, setRole] = useState<LandingRole | null>(embedded ? "pm" : null);
+  /** The supplier portal account picked on the landing page ("Sign in as"). */
+  const [portalAccount, setPortalAccount] = useState<PortalAccount>(DEFAULT_PORTAL_ACCOUNT);
 
   // Real magic-link invitations land here as ?invite=<token>. Once the
   // onboarding cases are loaded we resolve the token to a specific prospect
@@ -216,7 +219,8 @@ export default function App({ embedded = false }: AppProps = {}) {
   };
 
   // Handle role selection from landing page
-  function handleSelectRole(selectedRole: LandingRole) {
+  function handleSelectRole(selectedRole: LandingRole, account?: PortalAccount) {
+    if (account) setPortalAccount(account);
     setRole(selectedRole);
   }
 
@@ -417,8 +421,8 @@ export default function App({ embedded = false }: AppProps = {}) {
     return (
       <Suspense fallback={<ViewFallback />}>
         <SupplierPortal
-          supplierName="Martin Weber"
-          supplierId="supplier_martin_weber"
+          supplierName={portalAccount.person}
+          supplierId={portalAccount.supplierId}
           onSwitchAccount={handleSwitchAccount}
         />
       </Suspense>

@@ -32,6 +32,7 @@ const gc = (name: string, status = "Active", statusReason: string | null = null)
   debtorNo: null,
   status,
   statusReason,
+  statusReasonCategory: null,
   since: null,
 });
 
@@ -43,7 +44,11 @@ const relation = (over: Partial<SupplierRelation> = {}): SupplierRelation => ({
   status: "Approved",
   pendingCount: 0,
   changesRequestedCount: 0,
+  statusReasonCategory: null,
+  statusAutomatic: false,
+  blockedCompanies: [],
   statusReason: null,
+  statusComment: null,
   statusUntil: null,
   statusChangedBy: null,
   statusChangedAt: null,

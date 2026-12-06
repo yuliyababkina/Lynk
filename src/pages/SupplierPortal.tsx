@@ -4,6 +4,7 @@ import { Toaster } from "@/components/yarowa/toast";
 import { TopHeader } from "@/components/yarowa/top-header";
 import { PortalOverview } from "./portal/Overview";
 import { PortalPrincipals } from "./portal/Principals";
+import { PortalStatusBanner } from "./portal/StatusBanner";
 import { PortalDocuments } from "./portal/Documents";
 import { PortalRequestedUpdates } from "./portal/RequestedUpdates";
 import { PortalCompanyDetails } from "./portal/CompanyDetails";
@@ -223,6 +224,9 @@ function SupplierPortalBody({ supplierName, supplierId, onSwitchAccount }: Porta
         />
         <div className="flex flex-1 min-h-0">
           <main className="flex-1 overflow-y-auto min-w-0 bg-sidebar">
+            {view !== "principals" && (
+              <PortalStatusBanner supplierId={supplierId} onOpenPrincipals={() => navigate("principals")} />
+            )}
             {view === "overview" && (
               <PortalOverview
                 supplierId={supplierId}
@@ -239,7 +243,11 @@ function SupplierPortalBody({ supplierName, supplierId, onSwitchAccount }: Porta
               />
             )}
             {view === "principals" && (
-              <PortalPrincipals supplierId={supplierId} onOpenChat={openChat} />
+              <PortalPrincipals
+                supplierId={supplierId}
+                onOpenChat={openChat}
+                onUploadDocument={() => navigate("documents")}
+              />
             )}
             {view === "documents" && <PortalDocuments supplierId={supplierId} />}
             {view === "requested-updates" && <PortalRequestedUpdates supplierId={supplierId} />}
