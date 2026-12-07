@@ -83,6 +83,7 @@ export function ChatDock({
         })
       }
       onOpenContext={shown.onOpenContext}
+      canOpenContext={shown.canOpenContext}
     />
   ) : null;
 
