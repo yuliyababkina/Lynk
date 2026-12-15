@@ -24,7 +24,8 @@ type Story = StoryObj<typeof meta>;
 /** The supplier's six views, with the supplier profile at the foot. */
 export const Default: Story = {
   play: async ({ canvas, userEvent, args }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Documents" }));
+    // The count badge is part of the button's accessible name ("Documents 1").
+    await userEvent.click(canvas.getByRole("button", { name: /^Documents\b/ }));
     await expect(args.onNavigate).toHaveBeenCalledWith("documents");
   },
 };

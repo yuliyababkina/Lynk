@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import { LynkDataProvider } from "@/lib/LynkDataContext";
 import { getPortalProfile, type ActivityItem, type OverviewGroup } from "@/pages/portal/portal-data";
 import { companyDetailsFromAssociate } from "@/lib/company-details";
@@ -57,9 +57,9 @@ type Story = StoryObj<typeof meta>;
 /** A document ticket: current file, then a dropzone for the replacement. */
 export const DocumentItem: Story = {
   play: async ({ canvas, args }) => {
-    await expect(
-      await canvas.findByRole("heading", { level: 3, name: args.selection.item?.title })
-    ).toBeVisible();
+    // The drawer fades in from opacity 0, so wait for the animation to finish.
+    const heading = await canvas.findByRole("heading", { level: 3, name: args.selection.item?.title });
+    await waitFor(() => expect(heading).toBeVisible());
   },
 };
 

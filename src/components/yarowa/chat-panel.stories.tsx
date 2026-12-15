@@ -4,7 +4,22 @@ import { I18nProvider } from "@/lib/i18n";
 import { ChatPanel } from "./chat-panel";
 import type { ChatMessage } from "@/types";
 
-const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+/* A fixed "now", so message times and the Today / date headers are the same on
+   every run and Chromatic snapshots don't drift with the clock. */
+const FROZEN_NOW = Date.parse("2026-11-12T10:30:00Z");
+
+const RealDate = Date;
+class FrozenDate extends RealDate {
+  constructor(...args: [] | [string | number | Date]) {
+    if (args.length === 0) super(FROZEN_NOW);
+    else super(args[0]);
+  }
+  static now() {
+    return FROZEN_NOW;
+  }
+}
+
+const hoursAgo = (h: number) => new Date(FROZEN_NOW - h * 3600_000).toISOString();
 
 const THREAD: ChatMessage[] = [
   {
@@ -43,6 +58,13 @@ const meta = {
   title: "Custom/Chat Panel",
   component: ChatPanel,
   tags: ["autodocs"],
+  // The panel reads "today" from new Date(); freeze it for these stories only.
+  beforeEach() {
+    globalThis.Date = FrozenDate as DateConstructor;
+    return () => {
+      globalThis.Date = RealDate;
+    };
+  },
   decorators: [
     (Story) => (
       <I18nProvider>

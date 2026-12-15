@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import type { ChatMessage } from "@/types";
 import { NotificationBell, type BellEntry } from "./notification-bell";
 
@@ -61,7 +61,9 @@ export const Default: Story = {
 export const Open: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: /4 new messages/i }));
-    await expect(await screen.findByText("Messages")).toBeVisible();
+    // The popover fades in from opacity 0, so wait for the animation to finish.
+    const heading = await screen.findByText("Messages");
+    await waitFor(() => expect(heading).toBeVisible());
   },
 };
 

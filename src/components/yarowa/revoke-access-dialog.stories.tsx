@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import { RevokeAccessDialog } from "./revoke-access-dialog";
 
 const meta = {
@@ -19,13 +19,11 @@ type Story = StoryObj<typeof meta>;
 
 /** Confirming revokes; the dialog renders in a portal, so it is found on the page body. */
 export const Open: Story = {
-  play: async ({ canvasElement, userEvent, args }) => {
-    const body = canvasElement.ownerDocument.body;
-    const confirm = Array.from(body.querySelectorAll("button")).find((b) =>
-      /revoke supplier access/i.test(b.textContent ?? "")
-    );
-    await expect(confirm).toBeTruthy();
-    await userEvent.click(confirm!);
+  play: async ({ userEvent, args }) => {
+    const confirm = await screen.findByRole("button", { name: /revoke supplier access/i });
+    // While the dialog opens, Radix leaves pointer-events: none on the page; wait it out.
+    await waitFor(() => expect(getComputedStyle(confirm).pointerEvents).not.toBe("none"));
+    await userEvent.click(confirm);
     await expect(args.onConfirm).toHaveBeenCalled();
   },
 };

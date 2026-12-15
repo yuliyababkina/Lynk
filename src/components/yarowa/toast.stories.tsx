@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import { dismissToast, toast, type ToastTone } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "./toast";
@@ -42,7 +42,9 @@ export const Tones: Story = {
 export const WithAction: Story = {
   render: () => <ToastsOnMount tones={["success"]} withAction />,
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "Undo" })).toBeVisible();
+    // The toast mounts from an effect and fades in from opacity 0.
+    const undo = await canvas.findByRole("button", { name: "Undo" });
+    await waitFor(() => expect(undo).toBeVisible());
   },
 };
 

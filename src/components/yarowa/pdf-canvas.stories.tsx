@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import { Text } from "@/shared/ui/typography";
 import { PdfCanvas } from "./pdf-canvas";
 import sampleUrl from "../../../supabase/mock-documents/yilmaz/Public_Liability_Insurance.pdf?url";
@@ -26,18 +26,13 @@ type Story = StoryObj<typeof meta>;
 /** Rendered with pdf.js onto canvases at true 100%, so it works without a native PDF plugin. */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
-    await expect(await findCanvas(canvasElement)).toBeTruthy();
+    // pdf.js loads its worker and the file before it draws; under a full test run
+    // that takes longer than 5s, so allow up to 12s (the test itself times out at 15s).
+    await waitFor(() => expect(canvasElement.querySelector("canvas")).toBeTruthy(), {
+      timeout: 12000,
+    });
   },
 };
-
-async function findCanvas(root: HTMLElement) {
-  for (let i = 0; i < 50; i++) {
-    const c = root.querySelector("canvas");
-    if (c) return c;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return null;
-}
 
 function WithPageInfo() {
   const [info, setInfo] = useState<{ current: number; total: number } | null>(null);
