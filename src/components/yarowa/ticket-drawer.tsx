@@ -84,6 +84,7 @@ import { TicketStatusMenu } from "@/components/yarowa/ticket-status-menu";
 import { CriticalityIcon } from "@/components/yarowa/criticality-icon";
 import { AssigneePicker } from "@/components/yarowa/assignee-picker";
 import { Heading, Text } from "@/shared/ui/typography";
+import { FEATURES } from "@/lib/features";
 
 const sourceToView: Record<string, View> = {
   "compliance-monitoring": "compliance",
@@ -190,7 +191,9 @@ export function TicketDrawer({
   });
   const title = translateTicketTitle(ticket.title, t);
   const recordId = targetRecordId(target);
-  const targetView = sourceToView[ticket.source];
+  const sourceView: View | undefined = sourceToView[ticket.source];
+  // LYNK-118: no "Open in Data Governance" link while that page is hidden.
+  const targetView = sourceView === "data-governance" && !FEATURES.dataGovernancePage ? undefined : sourceView;
 
   /* A ticket names its entity by display name, so the conversation is found
      the same way "Open supplier" already finds the profile. A ticket about

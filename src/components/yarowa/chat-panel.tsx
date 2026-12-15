@@ -40,6 +40,8 @@ export interface ChatPanelProps {
   onSend?: (body: string, context?: ChatContext) => void | Promise<void>;
   /** Opening the thing a message is about. Navigation only — never an action. */
   onOpenContext?: (context: ChatContext) => void;
+  /** Whether a context can be opened; one that can't shows as a plain label. Default: all. */
+  canOpenContext?: (context: ChatContext) => boolean;
   /**
    * Set when the relationship can no longer be written to (rejected, inactive).
    * The thread stays readable — the history is the point — and the composer is
@@ -208,11 +210,15 @@ function ChatPanelBody({
   onClose,
   onSend,
   onOpenContext,
+  canOpenContext,
   readOnlyReason,
   draft = "",
   draftContext,
   className,
 }: ChatPanelProps) {
+  /* The opener for one message's chip, or none when that context can't be opened. */
+  const openerFor = (context?: ChatContext) =>
+    context && (canOpenContext?.(context) ?? true) ? onOpenContext : undefined;
   const { t } = useI18n();
   const [body, setBody] = useState(draft);
   const [context, setContext] = useState<ChatContext | undefined>(draftContext);
@@ -305,13 +311,13 @@ function ChatPanelBody({
               <ul className="space-y-4">
                 {day.items.map((m) =>
                   m.authorSide === "system" ? (
-                    <SystemRow key={m.id} message={m} onOpenContext={onOpenContext} />
+                    <SystemRow key={m.id} message={m} onOpenContext={openerFor(m.context)} />
                   ) : (
                     <MessageRow
                       key={m.id}
                       message={m}
                       mine={m.authorSide === side}
-                      onOpenContext={onOpenContext}
+                      onOpenContext={openerFor(m.context)}
                     />
                   )
                 )}
